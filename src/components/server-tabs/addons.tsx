@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowUpCircle, Download, ExternalLink, Loader2, Package,
 import { toast } from "sonner";
 
 import { EmptyState, ErrorBlock, LoadingBlock } from "@/components/common";
+import { UploadAddon } from "./upload-addon";
 import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,7 +15,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import type { AddonKind, AddonUpdate, InstalledAddon, MarketProject, MarketSource, MarketVersion, Server } from "@/lib/api/types";
 import { formatBytes, timeAgo } from "@/lib/format";
 
-const sourceLabel = (source: MarketSource) => source === "spigot" ? "SpigotMC" : source === "hangar" ? "Hangar" : "Modrinth";
+const sourceLabel = (source: MarketSource) => source === "hangar" ? "Hangar" : "Modrinth";
 const compact = new Intl.NumberFormat("en", { notation: "compact" });
 
 export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind }) {
@@ -33,7 +34,7 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
     queryKey: ["market", server.id, kind, source, q],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => api.get<MarketProject[]>(`${base}/marketplace/search?kind=${kind}&source=${source}&q=${encodeURIComponent(q)}&offset=${pageParam}`),
-    getNextPageParam: (lastPage, _pages, offset) => lastPage.length === (source === "spigot" ? 20 : 24) && !(source === "spigot" && q) ? offset + (source === "spigot" ? 20 : 24) : undefined,
+    getNextPageParam: (lastPage, _pages, offset) => lastPage.length === 24 ? offset + 24 : undefined,
     staleTime: 60000,
   });
   const versions = useQuery({
@@ -71,11 +72,14 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
 
   return (
     <Tabs defaultValue="installed">
+      <div className="flex flex-wrap items-center justify-between gap-3">
       <TabsList>
         <TabsTrigger value="installed">Installed{installed.data ? ` (${installed.data.length})` : ""}</TabsTrigger>
         <TabsTrigger value="browse">Browse</TabsTrigger>
         <TabsTrigger value="updates">Updates{updates.data && updates.data.length > 0 ? ` (${updates.data.length})` : ""}</TabsTrigger>
       </TabsList>
+      <UploadAddon server={server} kind={kind} />
+      </div>
 
       <TabsContent value="installed" className="mt-4">
         {installed.isPending ? (
@@ -126,7 +130,7 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
         >
           <div className="relative min-w-52 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input aria-label={`Search ${noun}s`} placeholder={source === "spigot" ? "Resource ID (e.g. 28140), or empty to browse…" : `Search ${noun}s for ${server.software} ${server.version}…`} className="pl-8" value={text} onChange={(e) => setText(e.target.value)} />
+            <Input aria-label={`Search ${noun}s`} placeholder={`Search ${noun}s for ${server.software} ${server.version}…`} className="pl-8" value={text} onChange={(e) => setText(e.target.value)} />
           </div>
           {kind === "plugin" ? (
             <Select value={source} onValueChange={(v) => { setSource(v as MarketSource); setText(""); setQ(""); }}>
@@ -134,19 +138,17 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
               <SelectContent>
                 <SelectItem value="modrinth">Modrinth</SelectItem>
                 <SelectItem value="hangar">Paper Hangar</SelectItem>
-                <SelectItem value="spigot">SpigotMC</SelectItem>
               </SelectContent>
             </Select>
           ) : null}
           <Button type="submit">Search</Button>
         </form>
-        {source === "spigot" ? <p className="rounded-lg border bg-surface px-3 py-2 text-xs text-muted-foreground">Browse recently updated Spigot-category plugins, or enter a numeric resource ID. SpigotMC does not offer name search or automatic installation through this API. Check compatibility and download on SpigotMC, then upload the JAR to the plugins folder in Files.</p> : null}
         {results.isPending ? (
           <LoadingBlock label="Searching…" />
         ) : results.isError && !results.data ? (
           <ErrorBlock error={results.error} onRetry={() => void results.refetch()} />
         ) : projects.length === 0 ? (
-          <EmptyState icon={Search} title="Nothing found" description={source === "spigot" ? "No resources were returned by SpigotMC." : `No ${noun}s match this search for ${server.software} ${server.version}.`} />
+          <EmptyState icon={Search} title="Nothing found" description={`No ${noun}s match this search for ${server.software} ${server.version}.`} />
         ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {projects.map((p) => (
@@ -228,14 +230,7 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
             </DialogDescription>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">{project?.description}</p>
-          {project?.source === "spigot" ? (
-            <div className="space-y-3">
-              <p className="rounded-lg border bg-surface px-3 py-2 text-sm text-muted-foreground">Download this plugin on SpigotMC, then upload its JAR to the plugins folder in Files. Premium plugins may require a purchase or sign-in. Check the resource page for Minecraft compatibility; this API does not verify it per version.</p>
-              {versions.isPending ? <LoadingBlock label="Loading versions…" /> : versions.isError ? <ErrorBlock error={versions.error} onRetry={() => void versions.refetch()} /> : versions.data.length > 0 ? (
-                <div><p className="mb-2 text-xs text-muted-foreground">Recent versions (up to 20)</p><Select value={selected?.id ?? ""} onValueChange={setVersionId}><SelectTrigger aria-label="Version"><SelectValue /></SelectTrigger><SelectContent>{versions.data.map((v) => <SelectItem key={v.id} value={v.id}>{v.name}</SelectItem>)}</SelectContent></Select></div>
-              ) : <p className="text-xs text-muted-foreground">No version metadata returned. Check the resource page.</p>}
-            </div>
-          ) : versions.isPending ? (
+          {versions.isPending ? (
             <LoadingBlock label="Loading versions…" />
           ) : versions.isError ? (
             <ErrorBlock error={versions.error} />
@@ -275,7 +270,7 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
           )}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setProject(null)}>Cancel</Button>
-            {project?.source === "spigot" ? <Button asChild><a href={project.url} target="_blank" rel="noreferrer">Open on SpigotMC <ExternalLink /></a></Button> : <Button
+            <Button
               disabled={!selected || !!selected.externalUrl || install.isPending || !project}
               variant={selected && !selected.compatible ? "destructive" : "default"}
               onClick={() => {
@@ -286,7 +281,7 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
             >
               {install.isPending ? <Loader2 className="animate-spin" /> : <Download />}
               {selected && !selected.compatible ? "Install anyway" : "Install"}
-            </Button>}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

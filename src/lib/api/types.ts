@@ -192,7 +192,7 @@ export interface PlayerLists {
   known: { name: string; uuid: string }[];
 }
 
-export type MarketSource = "modrinth" | "hangar" | "spigot";
+export type MarketSource = "modrinth" | "hangar";
 export type AddonKind = "plugin" | "mod";
 
 export interface MarketProject {
@@ -259,3 +259,5 @@ export interface Schedule {
   enabled: boolean;
   lastRun: string | null;
 }
+
+export interface AddonUploadResult { uploaded: string[]; }

@@ -50,25 +50,3 @@ describe("Plugin Load more", () => {
     await screen.findByText("Plugin 25");
   });
 });
-
-
-describe("SpigotMC plugin browsing", () => {
-  it("loads pages of 20 and offers an external resource link instead of Install", async () => {
-    Element.prototype.scrollIntoView = vi.fn();
-    vi.mocked(api.get).mockImplementation(async (path) => {
-      if (path.includes("marketplace/versions")) return [{ id: "v1", name: "1.0", compatible: false, externalUrl: "https://www.spigotmc.org/resources/1/" }];
-      if (!path.includes("source=spigot")) return [];
-      return path.includes("offset=20") ? [{ ...project(21), source: "spigot", url: "https://www.spigotmc.org/resources/21/" }] : Array.from({ length: 20 }, (_, i) => ({ ...project(i + 1), source: "spigot", url: `https://www.spigotmc.org/resources/${i + 1}/` }));
-    });
-    mount();
-    fireEvent.keyDown(screen.getByRole("combobox", { name: "Source" }), { key: "ArrowDown" });
-    fireEvent.click(await screen.findByRole("option", { name: "SpigotMC" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Load more$/ }));
-    await screen.findByText("21 plugins shown");
-    expect(api.get).toHaveBeenCalledWith(expect.stringContaining("source=spigot&q=&offset=20"));
-    fireEvent.click(screen.getByRole("button", { name: /^Plugin 1 by/ }));
-    const link = await screen.findByRole("link", { name: "Open on SpigotMC" });
-    expect(link).toHaveAttribute("href", "https://www.spigotmc.org/resources/1/");
-    expect(screen.queryByRole("button", { name: /^Install$/ })).toBeNull();
-  });
-});

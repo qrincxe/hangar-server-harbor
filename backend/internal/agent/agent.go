@@ -103,6 +103,7 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST "+s+"/players", a.handlePlayersAction)
 	mux.HandleFunc("GET "+s+"/addons", a.handleAddonsList)
 	mux.HandleFunc("POST "+s+"/addons", a.handleAddonsInstall)
+	mux.HandleFunc("POST "+s+"/addons/upload", a.handleAddonUpload)
 	mux.HandleFunc("DELETE "+s+"/addons", a.handleAddonsRemove)
 	mux.HandleFunc("GET "+s+"/backups", a.handleBackupList)
 	mux.HandleFunc("POST "+s+"/backups", a.handleBackupCreate)

@@ -1,5 +1,4 @@
 # Current work
-- [x] Add SpigotMC browsing, resource-ID lookup, and version metadata through the official API.
-- [x] Keep SpigotMC downloads external with clear compatibility and manual-upload instructions.
-- [x] Verify provider pagination, source switching, and external download behaviour.
-- [x] Clearly explain why SpigotMC requires the installed VPS panel in demo preview.
+- [x] Remove SpigotMC as a source, keeping Spigot server software supported.
+- [x] Add direct JAR uploads to Plugins with restricted permissions and safe replacement.
+- [x] Test uploads, validation, replacement, and the Plugins page.

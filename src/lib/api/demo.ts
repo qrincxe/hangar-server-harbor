@@ -3,6 +3,7 @@
 // servers. The self-hosted build never loads this file's behaviour: see ./client.ts.
 
 import { ApiError, type ConsoleHandle, type ConsoleState } from "./client";
+import { validateAddonFile } from "../addon-upload";
 import { javaFor } from "../format";
 import type {
   AuditEntry,
@@ -619,16 +620,32 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
       }
     }
     if (sub === "marketplace/search") {
-      if (query.get("source") === "spigot") throw new ApiError(503, "SpigotMC browsing runs through your installed VPS panel. Its API blocks direct browser requests, so this source is not available in the demo preview.");
       if (query.get("source") === "hangar")
         throw new ApiError(503, "Hangar search runs through your installed panel and isn't available in this demo preview");
       return modrinthSearch(s, query.get("kind") ?? "plugin", query.get("q") ?? "", Math.max(0, Number.parseInt(query.get("offset") ?? "0", 10) || 0));
     }
     if (sub === "marketplace/versions") {
-      if (query.get("source") === "spigot") throw new ApiError(503, "SpigotMC versions are available through your installed VPS panel, not this demo preview.");
       return modrinthVersions(s, query.get("projectId") ?? "");
     }
     if (sub === "addons/updates") return [];
+    if (sub === "addons/upload" && method === "POST" && body instanceof FormData) {
+      const kind = query.get("kind");
+      if (kind !== "plugin" && kind !== "mod") throw new ApiError(400, "Unknown add-on kind");
+      const picked = body.getAll("files");
+      const file = picked[0];
+      if (picked.length !== 1 || !(file instanceof File)) throw new ApiError(400, "Choose one JAR file");
+      validateAddonFile(file);
+      const k = `${s.id}:${kind}`;
+      const list = addons[k] ?? [];
+      const subdir = kind === "plugin" ? "plugins" : "mods";
+      const fs = fsFor(s.id);
+      if ((list.some((item) => item.file === file.name) || `${subdir}/${file.name}` in fs) && query.get("overwrite") !== "true") throw new ApiError(409, "A file with that name already exists; confirm replacement");
+      addons[k] = [...list.filter((item) => item.file !== file.name), { file: file.name, size: file.size, modifiedAt: now(), source: "manual", projectId: null, title: null, versionId: null, versionName: null, installedAt: null }];
+      fs[subdir] = null;
+      fs[`${subdir}/${file.name}`] = "[demo JAR upload]";
+      log(`${kind}.upload`, s.name, file.name);
+      return { uploaded: [file.name] };
+    }
     if (sub === "addons") {
       const k = `${s.id}:${query.get("kind") ?? str("kind")}`;
       const list = (addons[k] ??= []);
@@ -638,7 +655,6 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
         return { ok: true };
       }
       if (method === "POST") {
-        if (str("source") === "spigot") throw new ApiError(409, "SpigotMC downloads must be obtained on SpigotMC and uploaded to the plugins folder in Files");
         const versions = await modrinthVersions(s, str("projectId"));
         const v = need(versions.find((x) => x.id === str("versionId")));
         if (!v.compatible && b["force"] !== true)

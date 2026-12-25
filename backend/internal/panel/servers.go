@@ -440,6 +440,7 @@ var proxyRules = []proxyRule{
 	{"POST", "backups", "backups", "backup.create"},
 	{"POST", "backups/restore", "backups", "backup.restore"},
 	{"DELETE", "backups", "backups", "backup.delete"},
+	{"POST", "addons/upload", "", ""},
 	{"GET", "addons", "", ""},
 	{"DELETE", "addons", "", ""},
 }
@@ -464,8 +465,11 @@ func (a *App) handleServerProxy(w http.ResponseWriter, r *http.Request, u *User)
 		return
 	}
 	permission, auditAction := rule.permission, rule.audit
-	if rest == "addons" {
+	if rest == "addons" || rest == "addons/upload" {
 		permission = addonPermission(r.URL.Query().Get("kind"))
+		if rest == "addons/upload" {
+			auditAction = strings.TrimSuffix(permission, "s") + ".upload"
+		}
 		if r.Method == http.MethodDelete {
 			auditAction = strings.TrimSuffix(permission, "s") + ".remove"
 		}
