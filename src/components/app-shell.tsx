@@ -91,24 +91,24 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
       <WorldBackdrop panel />
       <CloseMobileMenuOnNavigation />
       <Sidebar collapsible="icon" variant="floating">
-        <SidebarHeader className="h-14 justify-center border-b px-3">
-          <Link to="/dashboard" className="flex items-center">
+        <SidebarHeader className="h-16 justify-center border-b border-sidebar-border/80 px-4 group-data-[collapsible=icon]:px-2">
+          <Link to="/dashboard" className="flex items-center group-data-[collapsible=icon]:justify-center">
             <Logo className="group-data-[collapsible=icon]:hidden" />
-            <LogoMark className="hidden group-data-[collapsible=icon]:block" />
+            <LogoMark className="hidden size-8 group-data-[collapsible=icon]:block" />
           </Link>
         </SidebarHeader>
         <SidebarContent>
-          <SidebarGroup data-tour="nav">
-            <SidebarGroupLabel>Manage</SidebarGroupLabel>
+          <SidebarGroup data-tour="nav" className="p-2.5 group-data-[collapsible=icon]:p-2">
+            <SidebarGroupLabel className="px-3 text-[11px] uppercase tracking-wider text-sidebar-foreground/55">Manage</SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu>
+              <SidebarMenu className="gap-1">
                 {pages.map((item) => (
                   <SidebarMenuItem key={item.to}>
                     <SidebarMenuButton
                       asChild
                       tooltip={item.label}
                       isActive={pathname.startsWith(item.to)}
-                      className="group/nav relative transition-[background-color,color] duration-200 before:absolute before:top-1/2 before:left-0 before:h-0 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-primary before:transition-[height] before:duration-300 data-[active=true]:before:h-4 group-data-[collapsible=icon]:before:hidden"
+                      className="group/nav relative h-10 px-3.5 transition-[background-color,color,box-shadow] duration-200 before:absolute before:top-1/2 before:left-1.5 before:h-0 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-primary before:transition-[height] before:duration-300 data-[active=true]:bg-primary/14 data-[active=true]:text-foreground data-[active=true]:shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_26%,transparent)] data-[active=true]:before:h-4 group-data-[collapsible=icon]:before:hidden"
                     >
                       <Link to={item.to}>
                         <item.icon className="transition-colors duration-200 group-data-[active=true]/nav:text-primary" />
@@ -121,14 +121,18 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter className="border-t">
+        <SidebarFooter className="border-t border-sidebar-border/80 p-2.5 group-data-[collapsible=icon]:p-2">
           <SidebarMenu>
             <SidebarMenuItem>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <SidebarMenuButton size="lg" tooltip={user.username}>
+                  <SidebarMenuButton
+                    size="lg"
+                    tooltip={user.username}
+                    className="rounded-2xl bg-surface/70 px-2.5 ring-1 ring-sidebar-border/70 hover:bg-sidebar-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:ring-0 [&>svg]:size-8"
+                  >
                     <PixelAvatar name={user.username} />
-                    <span className="grid min-w-0 text-left leading-tight">
+                    <span className="grid min-w-0 text-left leading-tight group-data-[collapsible=icon]:hidden">
                       <span className="truncate text-sm font-medium">{user.username}</span>
                       <span className="truncate text-xs text-muted-foreground capitalize">{user.role}</span>
                     </span>
