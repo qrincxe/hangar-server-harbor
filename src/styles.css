@@ -80,6 +80,7 @@
   --color-primary-glow: var(--primary-glow);
   --ease-soft: var(--mp-ease);
   --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --font-pixel: "Pixelify Sans", "Geist", ui-sans-serif, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
 }
 
@@ -123,7 +124,7 @@
   --chart-3: oklch(0.79 0.09 75);
   --chart-4: oklch(0.65 0.035 135);
   --chart-5: oklch(0.66 0.19 24);
-  --sidebar: oklch(0.17 0.006 135 / 98%);
+  --sidebar: oklch(0.17 0.006 135 / 84%);
   --sidebar-foreground: oklch(0.86 0.006 165);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -157,6 +158,38 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 3%), 0 4px 12px oklch(0 0 0 / 12%);
+}
+
+/* Controls that float over the page without a bar behind them. */
+@utility float-chip {
+  background-color: var(--popover);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 5%), 0 6px 16px oklch(0 0 0 / 28%);
+}
+
+/* Pixel-art tiles (avatars, block icons): square corners and a block-like edge. */
+@utility pixel-tile {
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px oklch(0 0 0 / 45%), inset 0 0 0 1px oklch(1 0 0 / 10%);
+}
+
+/* Experience-bar look for meters: ten notched segments. */
+@utility xp-bar {
+  position: relative;
+  border-radius: 2px;
+  background-color: oklch(0 0 0 / 38%);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 7%);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 2px), oklch(0 0 0 / 60%) calc(10% - 2px), oklch(0 0 0 / 60%) 10%);
+  }
+}
+@utility xp-fill {
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 28%), inset 0 -1px 0 oklch(0 0 0 / 25%);
 }
 
 @utility gloss-edge {

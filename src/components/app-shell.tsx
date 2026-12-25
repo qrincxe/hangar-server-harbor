@@ -20,6 +20,7 @@ import {
 
 import { CommandMenu } from "@/components/command-menu";
 import { Logo, LogoMark } from "@/components/logo";
+import { PixelAvatar } from "@/components/pixel-art";
 import { Tip } from "@/components/tip";
 import { WorldBackdrop } from "@/components/world-backdrop";
 import { TourProvider, useTour } from "@/components/tour";
@@ -75,7 +76,6 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
   const tour = useTour();
   const [searchOpen, setSearchOpen] = useState(false);
   const pages = NAV.filter((n) => (n.roles as readonly string[]).includes(user.role));
-  const current = pages.find((n) => pathname.startsWith(n.to));
   const canCreate = user.role !== "user";
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -90,7 +90,7 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
     <SidebarProvider className="isolate">
       <WorldBackdrop panel />
       <CloseMobileMenuOnNavigation />
-      <Sidebar collapsible="icon">
+      <Sidebar collapsible="icon" variant="floating">
         <SidebarHeader className="h-14 justify-center border-b px-3">
           <Link to="/dashboard" className="flex items-center">
             <Logo className="group-data-[collapsible=icon]:hidden" />
@@ -127,9 +127,7 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <SidebarMenuButton size="lg" tooltip={user.username}>
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/15 text-xs font-semibold text-primary uppercase">
-                      {user.username.slice(0, 2)}
-                    </span>
+                    <PixelAvatar name={user.username} />
                     <span className="grid min-w-0 text-left leading-tight">
                       <span className="truncate text-sm font-medium">{user.username}</span>
                       <span className="truncate text-xs text-muted-foreground capitalize">{user.role}</span>
@@ -157,40 +155,35 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
         <SidebarRail />
       </Sidebar>
       <SidebarInset className="min-w-0">
-        {!LIVE ? (
-          <div className="flex items-center justify-center gap-2 border-b border-warning/20 bg-warning/10 px-4 py-1.5 text-center text-xs text-warning">
-            <FlaskConical className="size-3.5 shrink-0" />
-            <span>
-              Demo preview with sample data. Install MinePanel on your VPS to manage real servers.
-            </span>
-          </div>
-        ) : null}
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur-xl">
+        <header className="pointer-events-none sticky top-0 z-20 md:static">
+          <div className="mx-auto flex w-full max-w-[1400px] items-center gap-2 px-4 pt-3 *:pointer-events-auto sm:px-6 lg:px-8">
           <Tip label="Show or hide the menu" side="bottom">
-            <SidebarTrigger className="text-muted-foreground" />
+            <SidebarTrigger className="float-chip size-9 text-muted-foreground" />
           </Tip>
-          {current ? (
-            <span className="hidden text-sm font-medium text-muted-foreground sm:block">
-              {current.label}
-            </span>
+          {!LIVE ? (
+            <Tip label="Sample data. Install MinePanel on your VPS to manage real servers." side="bottom">
+              <span tabIndex={0} className="float-chip flex h-9 items-center gap-1.5 border-warning/30 px-2.5 text-xs font-medium whitespace-nowrap text-warning">
+                <FlaskConical className="size-3.5 shrink-0" />
+                Demo<span className="max-[420px]:hidden"> · sample data</span>
+              </span>
+            </Tip>
           ) : null}
-          <div className="flex-1" />
           <Tip label="Search servers and pages" side="bottom">
           <button
             type="button"
             data-tour="search"
             onClick={() => setSearchOpen(true)}
             aria-label="Search"
-            className="flex h-8 items-center gap-2 rounded-md border bg-surface px-2.5 text-xs gloss-edge text-muted-foreground transition-colors duration-200 hover:border-input hover:text-foreground sm:w-56"
+            className="float-chip ml-auto flex h-9 items-center gap-2 px-2.5 text-xs text-muted-foreground transition-colors duration-200 hover:border-input hover:text-foreground sm:w-56"
           >
-            <Search className="size-3.5 shrink-0" />
+            <Search className="size-4 shrink-0" />
             <span className="hidden flex-1 text-left sm:block">Search…</span>
-            <kbd className="hidden rounded border bg-background px-1.5 py-0.5 font-mono text-[10px] sm:block">Ctrl K</kbd>
+            <kbd className="hidden rounded border bg-surface px-1.5 py-0.5 font-mono text-[10px] sm:block">Ctrl K</kbd>
           </button>
           </Tip>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label="Help" tip="Help and guided tour" data-tour="help" className="text-muted-foreground">
+              <Button variant="ghost" size="icon-sm" aria-label="Help" tip="Help and guided tour" data-tour="help" className="float-chip size-9 text-muted-foreground">
                 <CircleHelp />
               </Button>
             </DropdownMenuTrigger>
@@ -206,14 +199,15 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
             </DropdownMenuContent>
           </DropdownMenu>
           {canCreate && !["/dashboard", "/servers", "/servers/new"].includes(pathname.replace(/\/$/, "")) ? (
-            <Button asChild size="sm" className="enter-pop">
+            <Button asChild className="enter-pop h-9">
               <Link to="/servers/new">
                 <Plus /> Create server
               </Link>
             </Button>
           ) : null}
+          </div>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-4 pb-8 sm:px-6 lg:px-8">
           <div data-testid="panel-content">
             {children}
           </div>

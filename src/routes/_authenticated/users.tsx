@@ -1,3 +1,4 @@
+import { PixelAvatar } from "@/components/pixel-art";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -94,7 +95,7 @@ function UsersPage() {
           {users.data.map((u) => (
             <li key={u.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b py-3.5 last:border-0">
               <div className="flex min-w-0 items-center gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/15 text-xs font-semibold text-primary uppercase">{u.username.slice(0, 2)}</span>
+                <PixelAvatar name={u.username} className="size-9" />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">
                     {u.username} {u.id === me?.id ? <span className="font-normal text-muted-foreground">(you)</span> : null}

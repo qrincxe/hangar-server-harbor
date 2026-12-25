@@ -48,3 +48,5 @@ use the editor.
 - Branded images use CDN asset pointers in preview and optimized local copies under `public/images` in live mode. Why: standalone VPS deployments do not serve Lovable’s asset proxy.
 
 - Use the bundled Solar icon adapters in `src/components/icons.tsx`, not remote icon-name lookups. Why: SSR and self-hosted panels must show icons without network-loading flashes.
+
+- Minecraft pixel art (account faces, block tiles) is drawn in code in `src/components/pixel-art.tsx`; real player skins are fetched only when `LIVE`. Why: the demo must not send made-up names to an outside site, and a self-hosted panel must still show avatars offline.

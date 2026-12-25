@@ -2,9 +2,10 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Cpu, HardDrive, MemoryStick, Network, Plus, Server as ServerIcon, Users, Database, FolderInput } from "@/components/icons";
 
-import { EmptyState, ErrorBlock, Meter, OnlineDot, PageHeader, PageSkeleton, RowsSkeleton, Section, StatCard } from "@/components/common";
+import { EmptyState, ErrorBlock, Meter, OnlineDot, PageSkeleton, RowsSkeleton, Section, StatCard } from "@/components/common";
 import { GettingStarted } from "@/components/getting-started";
 import { AnimatedNumber } from "@/components/motion";
+import { PixelAvatar } from "@/components/pixel-art";
 import { WorldBackdrop } from "@/components/world-backdrop";
 import { MetricChart } from "@/components/metric-chart";
 import { ServerTable } from "@/components/server-list";
@@ -71,26 +72,32 @@ function DashboardPage() {
   const d = dash.data;
   const history = d.history.map((p) => ({ t: p.t, cpu: p.cpu, mem: p.mem, rx: p.rx, tx: p.tx }));
   const recent = (servers.data ?? []).slice(0, 6);
+  const me = status.data?.user;
 
   return (
     <div>
-      <div className="panel relative mb-5 overflow-hidden border-primary/20">
+      <div className="panel relative mb-5 overflow-hidden">
         <WorldBackdrop />
-        <div className="relative px-5 pt-7 pb-1 sm:px-6 sm:pt-9">
-          <p className="mb-3 flex items-center gap-2 font-mono text-[10px] font-medium tracking-[0.18em] text-primary uppercase"><span className="size-1.5 bg-primary" /> Minecraft server control</p>
-      <PageHeader
-        title="Dashboard"
-        description="Live view of everything running on your infrastructure."
-        actions={
-          status.data?.user?.role !== "user" ? (
-            <Button asChild data-tour="create">
+        <div className="relative grid gap-5 px-5 py-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:px-7 sm:py-9">
+          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
+            {me ? <PixelAvatar name={me.username} className="size-14 sm:size-16" /> : null}
+            <div className="min-w-0">
+              <p className="mb-1 font-mono text-[10px] font-medium tracking-[0.18em] text-primary uppercase">Dashboard</p>
+              <h1 className="truncate font-pixel text-[26px] leading-tight font-semibold sm:text-[32px]">
+                {me ? `Welcome back, ${me.username}` : "Dashboard"}
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {d.servers.running} of {d.servers.total} servers running · {d.players} {d.players === 1 ? "player" : "players"} online
+              </p>
+            </div>
+          </div>
+          {me && me.role !== "user" ? (
+            <Button asChild size="lg" data-tour="create" className="justify-self-start">
               <Link to="/servers/new">
                 <Plus /> Create server
               </Link>
             </Button>
-          ) : undefined
-        }
-      />
+          ) : null}
         </div>
       </div>
 
@@ -181,6 +188,7 @@ function DashboardPage() {
               {d.activity.map((a) => (
                 <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3 text-sm">
                   <span className="min-w-0 truncate">
+                    <PixelAvatar name={a.username} className="mr-2 inline-block size-5 align-[-5px]" />
                     <span className="font-medium">{a.username}</span>{" "}
                     <span className="text-muted-foreground">{(ACTION_LABELS[a.action] ?? a.action).toLowerCase()}</span>{" "}
                     {a.target}

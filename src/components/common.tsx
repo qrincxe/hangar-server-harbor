@@ -18,7 +18,7 @@ export function PageHeader({
   return (
     <div className="enter mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="truncate text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="truncate font-pixel text-[28px] leading-tight font-semibold">{title}</h1>
         {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
@@ -68,9 +68,9 @@ export function OnlineDot({ online }: { online: boolean }) {
 export function Meter({ value, className }: { value: number; className?: string }) {
   const tone = value > 90 ? "bg-destructive" : value > 75 ? "bg-warning" : "bg-primary";
   return (
-    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)}>
+    <div className={cn("xp-bar h-2 w-full overflow-hidden", className)}>
       <div
-        className={cn("grow-x h-full rounded-full transition-[width,background-color] duration-700 ease-soft", tone)}
+        className={cn("grow-x xp-fill h-full transition-[width,background-color] duration-700 ease-soft", tone)}
         style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
       />
     </div>
@@ -93,10 +93,10 @@ export function StatCard({
   return (
     <div className="panel lift group p-4">
       <div className="flex items-center justify-between gap-2 text-muted-foreground">
-        <span className="text-xs font-medium tracking-wide uppercase">{label}</span>
-        <span className="flex size-7 items-center justify-center rounded-md border bg-surface gloss-edge transition-colors duration-200 group-hover:border-primary/40 group-hover:text-primary"><Icon className="size-3.5" /></span>
+        <span className="text-xs font-medium">{label}</span>
+        <span className="flex size-8 items-center justify-center rounded-md bg-primary/12 text-primary transition-colors duration-200 group-hover:bg-primary/20"><Icon className="size-4" /></span>
       </div>
-      <div className="tabular mt-2 text-2xl font-semibold tracking-tight">{value}</div>
+      <div className="tabular mt-1.5 text-[26px] leading-tight font-semibold tracking-tight">{value}</div>
       {meter !== undefined ? <Meter value={meter} className="mt-3" /> : null}
       {hint ? <div className="mt-2 text-xs text-muted-foreground">{hint}</div> : null}
     </div>

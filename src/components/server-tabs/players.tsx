@@ -1,3 +1,4 @@
+import { PlayerHead } from "@/components/pixel-art";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ban, LogOut, ShieldCheck, ShieldOff, UserCheck, UserPlus, UserX, Users } from "@/components/icons";
@@ -65,9 +66,12 @@ export function PlayersTab({ server }: { server: Server }) {
           <ul>
             {p.online.map((name) => (
               <li key={name} className={row}>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{name}</p>
-                  <p className="truncate font-mono text-xs text-muted-foreground">{uuidOf(name) ?? "UUID not recorded yet"}</p>
+                <div className="flex min-w-0 items-center gap-3">
+                  <PlayerHead name={name} />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{name}</p>
+                    <p className="truncate font-mono text-xs text-muted-foreground">{uuidOf(name) ?? "UUID not recorded yet"}</p>
+                  </div>
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <Button variant="ghost" size="sm" onClick={() => act.mutate({ action: isOp(name) ? "deop" : "op", player: name })}>
@@ -92,7 +96,7 @@ export function PlayersTab({ server }: { server: Server }) {
           <ul className="mt-3">
             {p.ops.map((o) => (
               <li key={o.uuid + o.name} className={row}>
-                <span className="truncate text-sm">{o.name}</span>
+                <span className="flex min-w-0 items-center gap-2.5"><PlayerHead name={o.name} className="size-6" /><span className="truncate text-sm">{o.name}</span></span>
                 <Button variant="ghost" size="icon-sm" aria-label={`Remove operator ${o.name}`} disabled={!running} onClick={() => act.mutate({ action: "deop", player: o.name })}>
                   <ShieldOff />
                 </Button>
@@ -106,7 +110,7 @@ export function PlayersTab({ server }: { server: Server }) {
           <ul className="mt-3">
             {p.whitelist.map((o) => (
               <li key={o.uuid + o.name} className={row}>
-                <span className="truncate text-sm">{o.name}</span>
+                <span className="flex min-w-0 items-center gap-2.5"><PlayerHead name={o.name} className="size-6" /><span className="truncate text-sm">{o.name}</span></span>
                 <Button variant="ghost" size="icon-sm" aria-label={`Remove ${o.name} from whitelist`} disabled={!running} onClick={() => act.mutate({ action: "whitelist-remove", player: o.name })}>
                   <UserX />
                 </Button>
