@@ -96,7 +96,7 @@
   --background: oklch(0.145 0.006 135);
   --foreground: oklch(0.955 0.004 165);
   --surface: oklch(1 0 0 / 4%);
-  --card: oklch(0.205 0.006 135 / 96%);
+  --card: oklch(0.205 0.006 135 / 88%);
   --card-foreground: oklch(0.955 0.004 165);
   --popover: oklch(0.22 0.006 135 / 98%);
   --popover-foreground: var(--card-foreground);
@@ -191,8 +191,7 @@
  * ------------------------------------------------------------------------------------------- */
 @keyframes mp-rise {
   from {
-    opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(4px);
   }
 }
 @keyframes mp-fade {
@@ -208,8 +207,7 @@
 }
 @keyframes mp-slide {
   from {
-    opacity: 0;
-    transform: translateX(14px);
+    transform: translateX(4px);
   }
 }
 @keyframes mp-shimmer {
@@ -257,12 +255,10 @@
 }
 
 @utility enter {
-  animation: mp-rise 0.45s var(--mp-ease) backwards;
-  animation-delay: calc(var(--i, 0) * 45ms);
+  animation: mp-rise 0.2s var(--mp-ease) backwards;
 }
 @utility enter-fade {
-  animation: mp-fade 0.35s ease-out backwards;
-  animation-delay: calc(var(--i, 0) * 45ms);
+  animation: mp-rise 0.2s var(--mp-ease) backwards;
 }
 @utility enter-pop {
   animation: mp-pop 0.28s var(--mp-ease) backwards;
@@ -271,35 +267,23 @@
   animation: mp-slide 0.32s var(--mp-ease) backwards;
 }
 
-/* Children rise in one after another. */
+/* Do not stagger page surfaces: delayed opacity reveals cause blank flashes on navigation. */
 @utility stagger {
   & > * {
-    animation: mp-rise 0.45s var(--mp-ease) backwards;
+    animation: none;
   }
-  & > *:nth-child(2) {
-    animation-delay: 40ms;
-  }
-  & > *:nth-child(3) {
-    animation-delay: 80ms;
-  }
-  & > *:nth-child(4) {
-    animation-delay: 120ms;
-  }
-  & > *:nth-child(5) {
-    animation-delay: 160ms;
-  }
-  & > *:nth-child(6) {
-    animation-delay: 200ms;
-  }
-  & > *:nth-child(7) {
-    animation-delay: 240ms;
-  }
-  & > *:nth-child(8) {
-    animation-delay: 280ms;
-  }
-  & > *:nth-child(n + 9) {
-    animation-delay: 320ms;
-  }
+}
+
+/* Persistent wallpaper behind every page, independent of route mounting. */
+@utility panel-world {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+@utility panel-world-shade {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--background) 68%, transparent), color-mix(in oklab, var(--background) 84%, transparent));
 }
 
 /* Loading placeholder with a slow light sweep. */

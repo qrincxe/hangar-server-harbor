@@ -11,8 +11,8 @@ export function AnimatedNumber({
   format?: (value: number) => string;
   duration?: number;
 }) {
-  const [shown, setShown] = useState(0);
-  const current = useRef(0);
+  const [shown, setShown] = useState(value);
+  const current = useRef(value);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

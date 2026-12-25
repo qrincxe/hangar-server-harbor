@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, Plus, Trash2 } from "@/components/icons";
 import { toast } from "sonner";
 
 import { EmptyState, ErrorBlock, LoadingBlock, Section } from "@/components/common";

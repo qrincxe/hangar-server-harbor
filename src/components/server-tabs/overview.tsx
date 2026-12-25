@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Clock, Copy, Cpu, HardDrive, Loader2, MemoryStick, Network, Users, Zap } from "lucide-react";
+import { Clock, Copy, Cpu, HardDrive, Loader2, MemoryStick, Network, Users, Zap } from "@/components/icons";
 
 import { Section, StatCard } from "@/components/common";
 import { Confirm } from "@/components/confirm";

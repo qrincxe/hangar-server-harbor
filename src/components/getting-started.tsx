@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ChevronDown, Copy, X } from "lucide-react";
+import { ArrowRight, ChevronDown, Copy, X } from "@/components/icons";
 
 import { copyText } from "@/components/server-list";
 import { useTour } from "@/components/tour";

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ScrollText } from "lucide-react";
+import { ScrollText } from "@/components/icons";
 
 import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "@/components/common";
 import { api } from "@/lib/api/client";

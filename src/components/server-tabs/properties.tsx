@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Save } from "lucide-react";
+import { Loader2, Save } from "@/components/icons";
 import { toast } from "sonner";
 
 import { ErrorBlock, LoadingBlock } from "@/components/common";

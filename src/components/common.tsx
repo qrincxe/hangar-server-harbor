@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
-import { Loader2 } from "lucide-react";
+import type { SolarIcon } from "@/components/icons";
+import { Loader2 } from "@/components/icons";
 
 import { Tip } from "@/components/tip";
 import { cn } from "@/lib/utils";
@@ -84,7 +84,7 @@ export function StatCard({
   hint,
   meter,
 }: {
-  icon: LucideIcon;
+  icon: SolarIcon;
   label: string;
   value: ReactNode;
   hint?: ReactNode;
@@ -109,7 +109,7 @@ export function EmptyState({
   description,
   action,
 }: {
-  icon: LucideIcon;
+  icon: SolarIcon;
   title: string;
   description?: string;
   action?: ReactNode;

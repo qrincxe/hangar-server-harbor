@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, Loader2, Rocket } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Loader2, Rocket } from "@/components/icons";
 import { toast } from "sonner";
 
 import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/common";

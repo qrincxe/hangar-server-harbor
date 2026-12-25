@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Plus, Search, Server as ServerIcon } from "lucide-react";
+import { Plus, Search, Server as ServerIcon } from "@/components/icons";
 
 import { EmptyState, ErrorBlock, PageHeader, RowsSkeleton } from "@/components/common";
 import { ServerTable } from "@/components/server-list";

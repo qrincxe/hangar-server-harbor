@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Download, File as FileIcon, FilePlus, Folder, FolderPlus, Loader2, MoreHorizontal, PackageOpen, Pencil, Search, Trash2, Upload, X } from "lucide-react";
+import { ChevronRight, Download, File as FileIcon, FilePlus, Folder, FolderPlus, Loader2, MoreHorizontal, PackageOpen, Pencil, Search, Trash2, Upload, X } from "@/components/icons";
 import { toast } from "sonner";
 
 import { ErrorBlock, LoadingBlock } from "@/components/common";

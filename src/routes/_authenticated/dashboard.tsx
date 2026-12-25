@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Cpu, HardDrive, MemoryStick, Network, Plus, Server as ServerIcon, Users, Database, FolderInput } from "lucide-react";
+import { ArrowRight, Cpu, HardDrive, MemoryStick, Network, Plus, Server as ServerIcon, Users, Database, FolderInput } from "@/components/icons";
 
 import { EmptyState, ErrorBlock, Meter, OnlineDot, PageHeader, PageSkeleton, RowsSkeleton, Section, StatCard } from "@/components/common";
 import { GettingStarted } from "@/components/getting-started";

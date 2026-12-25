@@ -46,3 +46,5 @@ use the editor.
 - Hints go through `src/components/tip.tsx` (`<Tip>`), or the `tip` prop on `Button`; icon-only buttons get one from their `aria-label` automatically. Why: Tip opens only on hover or Tab, so a closing menu never pops a hint.
 
 - Branded images use CDN asset pointers in preview and optimized local copies under `public/images` in live mode. Why: standalone VPS deployments do not serve Lovable’s asset proxy.
+
+- Use the bundled Solar icon adapters in `src/components/icons.tsx`, not remote icon-name lookups. Why: SSR and self-hosted panels must show icons without network-loading flashes.

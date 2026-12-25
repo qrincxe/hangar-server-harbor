@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,11 +16,12 @@ import {
   Server as ServerIcon,
   Settings,
   Users,
-} from "lucide-react";
+} from "@/components/icons";
 
 import { CommandMenu } from "@/components/command-menu";
 import { Logo, LogoMark } from "@/components/logo";
 import { Tip } from "@/components/tip";
+import { WorldBackdrop } from "@/components/world-backdrop";
 import { TourProvider, useTour } from "@/components/tour";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,6 +47,7 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { LIVE, api } from "@/lib/api/client";
 import type { User } from "@/lib/api/types";
@@ -85,7 +87,9 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
   };
 
   return (
-    <SidebarProvider>
+    <SidebarProvider className="isolate">
+      <WorldBackdrop panel />
+      <CloseMobileMenuOnNavigation />
       <Sidebar collapsible="icon">
         <SidebarHeader className="h-14 justify-center border-b px-3">
           <Link to="/dashboard" className="flex items-center">
@@ -166,7 +170,7 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
             <SidebarTrigger className="text-muted-foreground" />
           </Tip>
           {current ? (
-            <span key={current.to} className="enter-fade hidden text-sm font-medium text-muted-foreground sm:block">
+            <span className="hidden text-sm font-medium text-muted-foreground sm:block">
               {current.label}
             </span>
           ) : null}
@@ -210,7 +214,7 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
           ) : null}
         </header>
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
-          <div key={pathname} className="enter-fade">
+          <div data-testid="panel-content">
             {children}
           </div>
         </main>
@@ -218,4 +222,11 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
       </SidebarInset>
     </SidebarProvider>
   );
+}
+
+function CloseMobileMenuOnNavigation() {
+  const { pathname } = useLocation();
+  const { setOpenMobile } = useSidebar();
+  useEffect(() => { setOpenMobile(false); }, [pathname, setOpenMobile]);
+  return null;
 }

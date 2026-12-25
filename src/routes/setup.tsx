@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Loader2, ShieldCheck, Terminal } from "lucide-react";
+import { ArrowLeft, ArrowRight, Loader2, ShieldCheck, Terminal } from "@/components/icons";
 
 import { AuthFrame } from "@/components/auth-frame";
 import { PasswordInput } from "@/components/password-input";

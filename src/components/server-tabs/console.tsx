@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, Eraser, SendHorizontal } from "lucide-react";
+import { ArrowDownToLine, Eraser, SendHorizontal } from "@/components/icons";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

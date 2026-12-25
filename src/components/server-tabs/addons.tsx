@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowUpCircle, Download, ExternalLink, Loader2, Package, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowUpCircle, Download, ExternalLink, Loader2, Package, Search, Trash2 } from "@/components/icons";
 import { toast } from "sonner";
 
 import { EmptyState, ErrorBlock, LoadingBlock } from "@/components/common";

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Download, History, Loader2, Plus, Trash2 } from "lucide-react";
+import { Archive, Download, History, Loader2, Plus, Trash2 } from "@/components/icons";
 import { toast } from "sonner";
 
 import { EmptyState, ErrorBlock, LoadingBlock, Section } from "@/components/common";

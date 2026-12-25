@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, LogOut, ShieldCheck, ShieldOff, UserCheck, UserPlus, UserX, Users } from "lucide-react";
+import { Ban, LogOut, ShieldCheck, ShieldOff, UserCheck, UserPlus, UserX, Users } from "@/components/icons";
 import { toast } from "sonner";
 
 import { EmptyState, ErrorBlock, LoadingBlock, Section } from "@/components/common";

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import type { LucideIcon } from "lucide-react";
-import { Archive, ArrowRight, Compass, Gamepad2, HardDrive, Keyboard, Puzzle, RefreshCw, Users } from "lucide-react";
+import type { SolarIcon } from "@/components/icons";
+import { Archive, ArrowRight, Compass, Gamepad2, HardDrive, Keyboard, Puzzle, RefreshCw, Users } from "@/components/icons";
 
 import { PageHeader } from "@/components/common";
 import { GettingStarted } from "@/components/getting-started";
@@ -30,7 +30,7 @@ function Code({ children }: { children: ReactNode }) {
 }
 
 interface Topic {
-  icon: LucideIcon;
+  icon: SolarIcon;
   title: string;
   body: ReactNode;
   link?: { to: "/servers" | "/nodes" | "/users"; label: string };

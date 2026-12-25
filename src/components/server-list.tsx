@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
-import { Copy, Play, RotateCw, Square } from "lucide-react";
+import { Copy, Play, RotateCw, Square } from "@/components/icons";
 import { toast } from "sonner";
 
 import { Meter, StatusBadge } from "@/components/common";

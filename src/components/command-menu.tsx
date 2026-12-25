@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import type { LucideIcon } from "lucide-react";
-import { Compass, Plus, Server as ServerIcon } from "lucide-react";
+import type { SolarIcon } from "@/components/icons";
+import { Compass, Plus, Server as ServerIcon } from "@/components/icons";
 
 import { StatusBadge } from "@/components/common";
 import { useTour } from "@/components/tour";
@@ -20,7 +20,7 @@ import { useServers } from "@/hooks/use-panel";
 export interface CommandPage {
   to: "/dashboard" | "/servers" | "/nodes" | "/users" | "/activity" | "/guide" | "/settings";
   label: string;
-  icon: LucideIcon;
+  icon: SolarIcon;
 }
 
 export function CommandMenu({

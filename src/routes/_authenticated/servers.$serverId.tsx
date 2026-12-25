@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "@/components/icons";
 import { z } from "zod";
 
 import { ErrorBlock, PageSkeleton, StatusBadge } from "@/components/common";
@@ -107,7 +107,7 @@ function ServerView({ server: s, tab }: { server: Server; tab: string | undefine
         <span aria-hidden="true" className="absolute bottom-0 left-0 h-0.5 rounded-full bg-primary transition-[transform,width,opacity] duration-300 ease-soft" style={indicator} />
       </nav>
 
-      <div key={active} className="enter">
+      <div>
       {active === "overview" ? <OverviewTab server={s} /> : null}
       {active === "console" ? <ConsoleTab server={s} /> : null}
       {active === "files" ? <FilesTab server={s} /> : null}

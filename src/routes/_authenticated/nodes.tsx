@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, HardDrive, KeyRound, Loader2, MoreHorizontal, Plus, Trash2, Wrench } from "lucide-react";
+import { Copy, HardDrive, KeyRound, Loader2, MoreHorizontal, Plus, Trash2, Wrench } from "@/components/icons";
 import { toast } from "sonner";
 
 import { ErrorBlock, LoadingBlock, Meter, OnlineDot, PageHeader } from "@/components/common";
