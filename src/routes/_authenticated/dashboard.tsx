@@ -77,7 +77,7 @@ function DashboardPage() {
   return (
     <div>
       <div className="panel relative mb-5 overflow-hidden">
-        <WorldBackdrop />
+        <WorldBackdrop welcome />
         <div className="relative grid gap-5 px-5 py-6 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:px-7 sm:py-9">
           <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
             {me ? <PixelAvatar name={me.username} className="size-14 sm:size-16" /> : null}

@@ -8,6 +8,7 @@ import { PowerButtons, copyText } from "@/components/server-list";
 import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { can, usePower } from "@/hooks/use-panel";
+import { ServerIconUpload } from "@/components/server-tabs/server-icon";
 import type { Server } from "@/lib/api/types";
 import { formatBytes, formatPercent, formatRate, formatUptime, ratio } from "@/lib/format";
 
@@ -78,6 +79,8 @@ export function OverviewTab({ server }: { server: Server }) {
         <StatCard icon={Users} label="Players" value={`${stats?.playersOnline ?? 0} / ${server.maxPlayers}`} hint={stats && stats.players.length > 0 ? stats.players.slice(0, 4).join(", ") : "Nobody online"} />
         <StatCard icon={Clock} label="Uptime" value={formatUptime(stats?.uptime ?? 0)} hint={`${server.nodeName} · Java ${server.java}`} />
       </div>
+
+      {can(server, "files") ? <ServerIconUpload server={server} /> : null}
 
       <Section title="Usage" description="Measurements since you opened this page">
         {points.length > 1 ? (

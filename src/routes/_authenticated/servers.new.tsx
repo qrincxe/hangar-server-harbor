@@ -17,6 +17,8 @@ import { api, errorMessage } from "@/lib/api/client";
 import { SOFTWARE, type CreateServerInput, type NodeInfo, type Server, type Software, type VersionList } from "@/lib/api/types";
 import { SOFTWARE_INFO, formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { ServerIconPicker, type SelectedIcon } from "@/components/server-icon-picker";
+import { uploadServerIcon } from "@/lib/server-icon";
 
 export const Route = createFileRoute("/_authenticated/servers/new")({
   head: () => ({
@@ -83,6 +85,7 @@ function NewServerPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [step, setStep] = useState(0);
+  const [icon, setIcon] = useState<SelectedIcon | null>(null);
   const [form, setForm] = useState<Form>({
     name: "",
     description: "",
@@ -152,6 +155,14 @@ function NewServerPage() {
     },
     onSuccess: async (server) => {
       toast.success("Server created. Installation has started.");
+      if (icon) {
+        try {
+          await uploadServerIcon(server.id, icon.file);
+          toast.success("Server icon saved as server-icon.png.");
+        } catch (error) {
+          toast.error(`Server created, but its icon wasn't saved: ${errorMessage(error)}. Upload it from Overview; don't create the server again.`);
+        }
+      }
       await qc.invalidateQueries({ queryKey: ["servers"] });
       await navigate({ to: "/servers/$serverId", params: { serverId: server.id } });
     },
@@ -200,6 +211,7 @@ function NewServerPage() {
 
         {step === 0 ? (
           <div className="enter-slide space-y-5">
+            <ServerIconPicker value={icon} onChange={setIcon} software={form.software} />
             <Field label="Server name">
               <Input autoFocus maxLength={48} placeholder="Survival SMP" value={form.name} onChange={(e) => set("name", e.target.value)} />
             </Field>
@@ -359,6 +371,7 @@ function NewServerPage() {
             <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
               {[
                 ["Name", form.name],
+                ["Server icon", icon ? "Custom · 64 × 64 PNG" : "Minecraft default"],
                 ["Node", node?.name ?? "—"],
                 ["Software", `${SOFTWARE_INFO[form.software]?.label} ${version}`],
                 ["Java", java],

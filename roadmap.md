@@ -1,4 +1,4 @@
 # Current work
-- [x] Replace panel and control icons with bundled Solar icons from Iconify.
-- [x] Keep Minecraft scenery behind every panel page.
-- [x] Fix flickering page transitions and verify repeated navigation at desktop and the current screen size.
+- [x] Add server-icon selection during creation and upload on the server Overview.
+- [x] Give the welcome card distinct Minecraft artwork.
+- [x] Verify uploads, creation, and layouts in the demo preview; real VPS verification remains outside this environment.
