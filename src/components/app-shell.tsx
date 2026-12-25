@@ -129,7 +129,7 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
                   <SidebarMenuButton
                     size="lg"
                     tooltip={user.username}
-                    className="rounded-2xl bg-surface/70 px-2.5 ring-1 ring-sidebar-border/70 hover:bg-sidebar-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:ring-0 [&>svg]:size-8"
+                    className="rounded-lg bg-surface/70 px-2.5 ring-1 ring-sidebar-border/70 hover:bg-sidebar-accent group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:ring-0 [&>svg]:size-8"
                   >
                     <PixelAvatar name={user.username} />
                     <span className="grid min-w-0 text-left leading-tight group-data-[collapsible=icon]:hidden">
