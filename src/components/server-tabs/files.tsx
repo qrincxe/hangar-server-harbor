@@ -4,6 +4,7 @@ import { ChevronRight, Download, File as FileIcon, FilePlus, Folder, FolderPlus,
 import { toast } from "sonner";
 
 import { ErrorBlock, LoadingBlock } from "@/components/common";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -108,9 +109,9 @@ export function FilesTab({ server }: { server: Server }) {
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input aria-label="Search files" placeholder="Search files…" className="h-8 w-44 pl-8" value={search} onChange={(e) => setSearch(e.target.value)} />
             {query ? (
-              <button type="button" aria-label="Clear search" className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground" onClick={() => { setQuery(""); setSearch(""); }}>
+              <Tip label="Clear search"><button type="button" aria-label="Clear search" className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground" onClick={() => { setQuery(""); setSearch(""); }}>
                 <X className="size-3.5" />
-              </button>
+              </button></Tip>
             ) : null}
           </form>
           <Button variant="outline" size="sm" onClick={() => setPrompt({ kind: "file" })}>

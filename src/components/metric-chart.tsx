@@ -56,6 +56,7 @@ export function MetricChart({
             cursor={{ stroke: "var(--muted-foreground)", strokeOpacity: 0.3 }}
             contentStyle={{
               background: "var(--popover)",
+              backdropFilter: "blur(16px) saturate(150%)",
               border: "1px solid var(--border)",
               borderRadius: 8,
               fontSize: 12,

@@ -74,10 +74,10 @@ export function ConsoleTab({ server }: { server: Server }) {
           {STATE_LABEL[state]}
         </span>
         <div className="flex items-center gap-1">
-          <Button variant={follow ? "secondary" : "ghost"} size="sm" onClick={() => setFollow((f) => !f)} aria-pressed={follow}>
+          <Button tip={follow ? "Stop following new lines" : "Follow new lines as they arrive"} variant={follow ? "secondary" : "ghost"} size="sm" onClick={() => setFollow((f) => !f)} aria-pressed={follow}>
             <ArrowDownToLine /> Auto-scroll
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setLines([])}>
+          <Button tip="Clears this view only; the server keeps its log" variant="ghost" size="sm" onClick={() => setLines([])}>
             <Eraser /> Clear
           </Button>
         </div>
@@ -86,7 +86,7 @@ export function ConsoleTab({ server }: { server: Server }) {
         ref={box}
         role="log"
         aria-label="Server console"
-        className="h-[52vh] min-h-72 overflow-y-auto bg-background px-4 py-3 font-mono text-[12.5px] leading-relaxed"
+        className="h-[52vh] min-h-72 overflow-y-auto bg-background/55 px-4 py-3 font-mono text-[12.5px] leading-relaxed"
       >
         {lines.length === 0 ? <p className="text-muted-foreground">Waiting for output…</p> : null}
         {lines.map((line, i) => (

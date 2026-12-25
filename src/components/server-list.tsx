@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { Meter, StatusBadge } from "@/components/common";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tip } from "@/components/tip";
 import { can, usePower } from "@/hooks/use-panel";
 import type { Server } from "@/lib/api/types";
 import { SOFTWARE_INFO, formatBytes, formatPercent, ratio } from "@/lib/format";
@@ -28,7 +28,6 @@ export function PowerButtons({ server, size = "icon-sm" }: { server: Server; siz
     { action: "stop" as const, label: "Stop", icon: Square, disabled: !active },
   ];
   return (
-    <TooltipProvider delayDuration={200}>
       <div className="flex items-center gap-1">
         {items.map((item) =>
           size === "sm" ? (
@@ -36,18 +35,12 @@ export function PowerButtons({ server, size = "icon-sm" }: { server: Server; siz
               <item.icon /> {item.label}
             </Button>
           ) : (
-            <Tooltip key={item.action}>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={`${item.label} ${server.name}`} disabled={busy || item.disabled} onClick={() => power.mutate({ id: server.id, action: item.action })}>
+                <Button key={item.action} tip={item.label} variant="ghost" size="icon-sm" aria-label={`${item.label} ${server.name}`} disabled={busy || item.disabled} onClick={() => power.mutate({ id: server.id, action: item.action })}>
                   <item.icon />
                 </Button>
-              </TooltipTrigger>
-              <TooltipContent>{item.label}</TooltipContent>
-            </Tooltip>
           ),
         )}
       </div>
-    </TooltipProvider>
   );
 }
 
@@ -91,10 +84,12 @@ export function ServerTable({ servers }: { servers: Server[] }) {
                 {s.stats?.playersOnline ?? 0} / {s.maxPlayers}
               </td>
               <td className="px-3 py-3">
+                <Tip label="Copy address">
                 <button onClick={() => copyText(s.address, "Server address copied")} className="group inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground">
                   {s.address}
                   <Copy className="size-3 opacity-0 transition-opacity group-hover:opacity-100" />
                 </button>
+                </Tip>
               </td>
               <td className="px-5 py-3">
                 <div className="flex justify-end">

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Loader2 } from "lucide-react";
 
+import { Tip } from "@/components/tip";
 import { cn } from "@/lib/utils";
 import type { ServerStatus } from "@/lib/api/types";
 
@@ -25,22 +26,23 @@ export function PageHeader({
   );
 }
 
-const STATUS: Record<ServerStatus, { label: string; dot: string; text: string; pulse: boolean }> = {
-  running: { label: "Running", dot: "bg-success", text: "text-success", pulse: false },
-  starting: { label: "Starting", dot: "bg-warning", text: "text-warning", pulse: true },
-  installing: { label: "Installing", dot: "bg-info", text: "text-info", pulse: true },
-  stopping: { label: "Stopping", dot: "bg-warning", text: "text-warning", pulse: true },
-  stopped: { label: "Stopped", dot: "bg-muted-foreground/60", text: "text-muted-foreground", pulse: false },
-  crashed: { label: "Crashed", dot: "bg-destructive", text: "text-destructive", pulse: false },
-  unknown: { label: "Unreachable", dot: "bg-muted-foreground/60", text: "text-muted-foreground", pulse: false },
+const STATUS: Record<ServerStatus, { label: string; dot: string; text: string; pulse: boolean; hint: string }> = {
+  running: { label: "Running", dot: "bg-success", text: "text-success", pulse: false, hint: "Online and accepting players" },
+  starting: { label: "Starting", dot: "bg-warning", text: "text-warning", pulse: true, hint: "Booting up; ready in a moment" },
+  installing: { label: "Installing", dot: "bg-info", text: "text-info", pulse: true, hint: "Downloading the server files and Java" },
+  stopping: { label: "Stopping", dot: "bg-warning", text: "text-warning", pulse: true, hint: "Saving the world and shutting down" },
+  stopped: { label: "Stopped", dot: "bg-muted-foreground/60", text: "text-muted-foreground", pulse: false, hint: "Switched off; press Start to run it" },
+  crashed: { label: "Crashed", dot: "bg-destructive", text: "text-destructive", pulse: false, hint: "Stopped unexpectedly; check the console" },
+  unknown: { label: "Unreachable", dot: "bg-muted-foreground/60", text: "text-muted-foreground", pulse: false, hint: "The node running this server is not responding" },
 };
 
 export function StatusBadge({ status, className }: { status: ServerStatus; className?: string }) {
   const s = STATUS[status];
   return (
+    <Tip label={s.hint}>
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border bg-surface px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors duration-300",
+        "inline-flex items-center gap-1.5 rounded-full border bg-surface gloss-edge px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-colors duration-300",
         s.text,
         className,
       )}
@@ -48,15 +50,18 @@ export function StatusBadge({ status, className }: { status: ServerStatus; class
       <span className={cn("size-1.5 rounded-full", s.dot, s.text, (s.pulse || status === "running") && "ping-ring")} />
       {s.label}
     </span>
+    </Tip>
   );
 }
 
 export function OnlineDot({ online }: { online: boolean }) {
   return (
+    <Tip label={online ? "Online" : "Offline"}>
     <span
       className={cn("inline-block size-2 shrink-0 rounded-full", online ? "ping-ring bg-success text-success" : "bg-destructive")}
       aria-label={online ? "Online" : "Offline"}
     />
+    </Tip>
   );
 }
 
@@ -89,7 +94,7 @@ export function StatCard({
     <div className="panel lift group p-4">
       <div className="flex items-center justify-between gap-2 text-muted-foreground">
         <span className="text-xs font-medium tracking-wide uppercase">{label}</span>
-        <Icon className="size-4 transition-colors duration-200 group-hover:text-primary" />
+        <span className="flex size-7 items-center justify-center rounded-md border bg-surface gloss-edge transition-colors duration-200 group-hover:border-primary/40 group-hover:text-primary"><Icon className="size-3.5" /></span>
       </div>
       <div className="tabular mt-2 text-2xl font-semibold tracking-tight">{value}</div>
       {meter !== undefined ? <Meter value={meter} className="mt-3" /> : null}
@@ -110,8 +115,8 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="enter flex flex-col items-center justify-center rounded-xl border border-dashed px-6 py-14 text-center">
-      <div className="flex size-11 items-center justify-center rounded-lg border bg-surface text-muted-foreground">
+    <div className="enter flex flex-col items-center justify-center rounded-xl border border-dashed bg-surface px-6 py-14 text-center">
+      <div className="flex size-11 items-center justify-center rounded-lg border bg-surface gloss-edge text-muted-foreground">
         <Icon className="size-5" />
       </div>
       <h3 className="mt-4 text-sm font-medium">{title}</h3>

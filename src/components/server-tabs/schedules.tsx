@@ -4,6 +4,7 @@ import { CalendarClock, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { EmptyState, ErrorBlock, LoadingBlock, Section } from "@/components/common";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -172,7 +173,7 @@ export function SchedulesTab({ server }: { server: Server }) {
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <Switch aria-label={`Enable ${s.name}`} checked={s.enabled} onCheckedChange={(enabled) => change.mutate(() => api.patch(`${path}/${s.id}`, { enabled }))} />
+                <Tip label={s.enabled ? "On: click to pause this schedule" : "Paused: click to turn it on"}><Switch aria-label={`Enable ${s.name}`} checked={s.enabled} onCheckedChange={(enabled) => change.mutate(() => api.patch(`${path}/${s.id}`, { enabled }))} /></Tip>
                 <Button variant="ghost" size="icon-sm" className="text-destructive" aria-label={`Delete ${s.name}`} onClick={() => change.mutate(() => api.delete(`${path}/${s.id}`))}>
                   <Trash2 />
                 </Button>

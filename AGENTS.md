@@ -42,3 +42,5 @@ use the editor.
 - Browser storage holds only interface preferences (tour seen, guide hidden) through `src/lib/prefs.ts`; panel data never goes there. Why: the Go panel is the single source of truth.
 - Motion is CSS only: the entrance and loading utilities in `src/styles.css` (`enter`, `stagger`, `shimmer`, `lift`) plus `src/components/motion.tsx`; add no animation library. Why: keeps the self-hosted bundle small and honours reduced-motion in one place.
 - Tour steps point at `data-tour="…"` attributes; keep those when moving the elements they mark. Why: a missing target silently turns a step into a centred card.
+- Surface tokens (`--card`, `--surface`, `--muted`, `--sidebar`) are translucent; anything floating uses `bg-popover` with a backdrop blur, and cards use the `panel` utility. Why: the glass look depends on it, and a translucent menu without blur is unreadable.
+- Hints go through `src/components/tip.tsx` (`<Tip>`), or the `tip` prop on `Button`; icon-only buttons get one from their `aria-label` automatically. Why: Tip opens only on hover or Tab, so a closing menu never pops a hint.

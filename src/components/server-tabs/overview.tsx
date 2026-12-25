@@ -5,6 +5,7 @@ import { Section, StatCard } from "@/components/common";
 import { Confirm } from "@/components/confirm";
 import { MetricChart } from "@/components/metric-chart";
 import { PowerButtons, copyText } from "@/components/server-list";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { can, usePower } from "@/hooks/use-panel";
 import type { Server } from "@/lib/api/types";
@@ -43,10 +44,12 @@ export function OverviewTab({ server }: { server: Server }) {
       <div className="panel flex flex-wrap items-center justify-between gap-4 p-5">
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground">Server address</p>
+          <Tip label="Copy address" side="right">
           <button onClick={() => copyText(server.address, "Server address copied")} className="group mt-1 flex items-center gap-2 font-mono text-lg">
             <span className="truncate">{server.address}</span>
             <Copy className="size-4 text-muted-foreground group-hover:text-foreground" />
           </button>
+          </Tip>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <PowerButtons server={server} size="sm" />
@@ -58,7 +61,7 @@ export function OverviewTab({ server }: { server: Server }) {
               confirmLabel="Force stop"
               onConfirm={() => power.mutate({ id: server.id, action: "kill" })}
               trigger={
-                <Button variant="outline" size="sm" disabled={server.status === "stopped" || server.status === "installing"}>
+                <Button tip="Kill the server without saving" variant="outline" size="sm" disabled={server.status === "stopped" || server.status === "installing"}>
                   <Zap /> Force stop
                 </Button>
               }

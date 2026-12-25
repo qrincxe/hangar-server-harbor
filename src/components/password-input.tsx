@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
+import { Tip } from "@/components/tip";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -10,6 +11,7 @@ export function PasswordInput({ className, ...props }: Omit<ComponentProps<typeo
   return (
     <div className="relative">
       <Input {...props} type={visible ? "text" : "password"} className={cn("pr-9", className)} />
+      <Tip label={visible ? "Hide password" : "Show password"}>
       <button
         type="button"
         onClick={() => setVisible((v) => !v)}
@@ -19,6 +21,7 @@ export function PasswordInput({ className, ...props }: Omit<ComponentProps<typeo
       >
         {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>
+      </Tip>
     </div>
   );
 }

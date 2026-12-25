@@ -11,6 +11,7 @@ import { can, useServers } from "@/hooks/use-panel";
 import { api } from "@/lib/api/client";
 import type { Backup, Role } from "@/lib/api/types";
 import { PREF_GUIDE_HIDDEN, PREF_TOUR_DONE, usePref } from "@/lib/prefs";
+import { Tip } from "@/components/tip";
 import { cn } from "@/lib/utils";
 
 interface Step {
@@ -161,6 +162,7 @@ export function GettingStarted({ role, dismissible = false }: { role: Role; dism
             <div className="h-full rounded-full bg-primary transition-[width] duration-700 ease-soft" style={{ width: `${(done / steps.length) * 100}%` }} />
           </div>
           {dismissible ? (
+            <Tip label="Hide this checklist">
             <button
               type="button"
               onClick={() => setHidden("1")}
@@ -169,6 +171,7 @@ export function GettingStarted({ role, dismissible = false }: { role: Role; dism
             >
               <X className="size-4" />
             </button>
+            </Tip>
           ) : null}
         </div>
       </header>
