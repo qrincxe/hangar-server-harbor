@@ -1,4 +1,5 @@
 # Current work
-- [x] Add Load more with loading, retry, and end-of-results states to plugin and mod browsing.
-- [x] Forward pagination to Modrinth and Hangar in the self-hosted service and preview.
-- [x] Verify pagination tests and the running plugins page.
+- [x] Add SpigotMC browsing, resource-ID lookup, and version metadata through the official API.
+- [x] Keep SpigotMC downloads external with clear compatibility and manual-upload instructions.
+- [x] Verify provider pagination, source switching, and external download behaviour.
+- [x] Clearly explain why SpigotMC requires the installed VPS panel in demo preview.

@@ -619,11 +619,15 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
       }
     }
     if (sub === "marketplace/search") {
+      if (query.get("source") === "spigot") throw new ApiError(503, "SpigotMC browsing runs through your installed VPS panel. Its API blocks direct browser requests, so this source is not available in the demo preview.");
       if (query.get("source") === "hangar")
         throw new ApiError(503, "Hangar search runs through your installed panel and isn't available in this demo preview");
       return modrinthSearch(s, query.get("kind") ?? "plugin", query.get("q") ?? "", Math.max(0, Number.parseInt(query.get("offset") ?? "0", 10) || 0));
     }
-    if (sub === "marketplace/versions") return modrinthVersions(s, query.get("projectId") ?? "");
+    if (sub === "marketplace/versions") {
+      if (query.get("source") === "spigot") throw new ApiError(503, "SpigotMC versions are available through your installed VPS panel, not this demo preview.");
+      return modrinthVersions(s, query.get("projectId") ?? "");
+    }
     if (sub === "addons/updates") return [];
     if (sub === "addons") {
       const k = `${s.id}:${query.get("kind") ?? str("kind")}`;
@@ -634,6 +638,7 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
         return { ok: true };
       }
       if (method === "POST") {
+        if (str("source") === "spigot") throw new ApiError(409, "SpigotMC downloads must be obtained on SpigotMC and uploaded to the plugins folder in Files");
         const versions = await modrinthVersions(s, str("projectId"));
         const v = need(versions.find((x) => x.id === str("versionId")));
         if (!v.compatible && b["force"] !== true)

@@ -416,6 +416,8 @@ func (a *App) handleMarketSearch(w http.ResponseWriter, r *http.Request, u *User
 	switch q.Get("source") {
 	case "modrinth":
 		out, err = a.modrinthSearch(r.Context(), s, q.Get("kind"), q.Get("q"), offset)
+	case "spigot":
+		out, err = a.spigotSearch(r.Context(), q.Get("q"), offset)
 	case "hangar":
 		if s.Software != "paper" && s.Software != "purpur" {
 			fail(w, http.StatusBadRequest, "Hangar lists plugins for Paper servers. Use Modrinth for this server.")
@@ -435,6 +437,11 @@ func (a *App) handleMarketSearch(w http.ResponseWriter, r *http.Request, u *User
 
 func (a *App) versionsOf(ctx context.Context, s *serverRow, source, projectID string, onlyCompatible bool) ([]*MarketVersion, error) {
 	switch source {
+	case "spigot":
+		if onlyCompatible {
+			return []*MarketVersion{}, nil
+		}
+		return a.spigotVersions(ctx, projectID)
 	case "modrinth":
 		return a.modrinthVersions(ctx, s, projectID, onlyCompatible)
 	case "hangar":
@@ -487,6 +494,10 @@ func (a *App) handleAddonInstall(w http.ResponseWriter, r *http.Request, u *User
 	}
 	s, n, found := a.marketAccess(w, r, u, in.Kind)
 	if !found {
+		return
+	}
+	if in.Source == "spigot" {
+		fail(w, http.StatusConflict, "SpigotMC downloads must be obtained on SpigotMC and uploaded to the plugins folder in Files")
 		return
 	}
 	ctx := r.Context()
