@@ -44,3 +44,5 @@ use the editor.
 - Tour steps point at `data-tour="…"` attributes; keep those when moving the elements they mark. Why: a missing target silently turns a step into a centred card.
 - Surface tokens (`--card`, `--surface`, `--muted`, `--sidebar`) are translucent; anything floating uses `bg-popover` with a backdrop blur, and cards use the `panel` utility. Why: the glass look depends on it, and a translucent menu without blur is unreadable.
 - Hints go through `src/components/tip.tsx` (`<Tip>`), or the `tip` prop on `Button`; icon-only buttons get one from their `aria-label` automatically. Why: Tip opens only on hover or Tab, so a closing menu never pops a hint.
+
+- Branded images use CDN asset pointers in preview and optimized local copies under `public/images` in live mode. Why: standalone VPS deployments do not serve Lovable’s asset proxy.

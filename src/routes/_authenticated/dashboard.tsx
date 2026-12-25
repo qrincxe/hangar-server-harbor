@@ -5,6 +5,7 @@ import { ArrowRight, Cpu, HardDrive, MemoryStick, Network, Plus, Server as Serve
 import { EmptyState, ErrorBlock, Meter, OnlineDot, PageHeader, PageSkeleton, RowsSkeleton, Section, StatCard } from "@/components/common";
 import { GettingStarted } from "@/components/getting-started";
 import { AnimatedNumber } from "@/components/motion";
+import { WorldBackdrop } from "@/components/world-backdrop";
 import { MetricChart } from "@/components/metric-chart";
 import { ServerTable } from "@/components/server-list";
 import { Button } from "@/components/ui/button";
@@ -73,6 +74,10 @@ function DashboardPage() {
 
   return (
     <div>
+      <div className="panel relative mb-5 overflow-hidden border-primary/20">
+        <WorldBackdrop />
+        <div className="relative px-5 pt-7 pb-1 sm:px-6 sm:pt-9">
+          <p className="mb-3 flex items-center gap-2 font-mono text-[10px] font-medium tracking-[0.18em] text-primary uppercase"><span className="size-1.5 bg-primary" /> Minecraft server control</p>
       <PageHeader
         title="Dashboard"
         description="Live view of everything running on your infrastructure."
@@ -86,6 +91,8 @@ function DashboardPage() {
           ) : undefined
         }
       />
+        </div>
+      </div>
 
       {status.data?.user ? (
         <div className="mb-4 empty:hidden">

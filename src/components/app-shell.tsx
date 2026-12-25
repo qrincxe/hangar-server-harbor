@@ -161,7 +161,7 @@ function Shell({ user, children }: { user: User; children: ReactNode }) {
             </span>
           </div>
         ) : null}
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/40 px-4 backdrop-blur-2xl backdrop-saturate-150">
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur-xl">
           <Tip label="Show or hide the menu" side="bottom">
             <SidebarTrigger className="text-muted-foreground" />
           </Tip>

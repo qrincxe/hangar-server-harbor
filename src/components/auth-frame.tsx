@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Logo } from "@/components/logo";
+import { WorldBackdrop } from "@/components/world-backdrop";
 import { cn } from "@/lib/utils";
 
 export function AuthFrame({
@@ -18,12 +19,7 @@ export function AuthFrame({
 }) {
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10">
-      {/* Backdrop: a dot grid that fades towards the edges and one slow, faint green light. */}
-      <div aria-hidden="true" className="dot-grid pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,black_20%,transparent_72%)]" />
-      <div
-        aria-hidden="true"
-        className="glow-drift pointer-events-none absolute top-1/2 left-1/2 size-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/15 blur-[110px]"
-      />
+      <WorldBackdrop immersive />
       <div className={cn("relative w-full", wide ? "max-w-md" : "max-w-sm")}>
         <div className="enter mb-8 flex justify-center">
           <Logo />
