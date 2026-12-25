@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -225,7 +226,7 @@ func (v *modrinthVersion) convert(s *serverRow) *MarketVersion {
 	return out
 }
 
-func (a *App) modrinthSearch(ctx context.Context, s *serverRow, kind, q string) ([]MarketProject, error) {
+func (a *App) modrinthSearch(ctx context.Context, s *serverRow, kind, q string, offset int) ([]MarketProject, error) {
 	var cats []string
 	for _, l := range loadersFor(s.Software) {
 		cats = append(cats, "categories:"+l)
@@ -243,7 +244,7 @@ func (a *App) modrinthSearch(ctx context.Context, s *serverRow, kind, q string) 
 			Modified    time.Time `json:"date_modified"`
 		} `json:"hits"`
 	}
-	u := modrinthAPI + "/search?limit=24&index=relevance&query=" + url.QueryEscape(q) + "&facets=" + url.QueryEscape(string(facets))
+	u := modrinthAPI + "/search?limit=24&offset=" + strconv.Itoa(offset) + "&index=relevance&query=" + url.QueryEscape(q) + "&facets=" + url.QueryEscape(string(facets))
 	if err := a.fetchJSON(ctx, u, &res); err != nil {
 		return nil, err
 	}
@@ -294,7 +295,7 @@ func (a *App) modrinthVersion(ctx context.Context, s *serverRow, versionID strin
 
 // ---- Hangar ----
 
-func (a *App) hangarSearch(ctx context.Context, q string) ([]MarketProject, error) {
+func (a *App) hangarSearch(ctx context.Context, q string, offset int) ([]MarketProject, error) {
 	var res struct {
 		Result []struct {
 			Name        string    `json:"name"`
@@ -310,7 +311,7 @@ func (a *App) hangarSearch(ctx context.Context, q string) ([]MarketProject, erro
 			} `json:"stats"`
 		} `json:"result"`
 	}
-	u := hangarAPI + "/projects?limit=24&offset=0&platform=PAPER&sort=-downloads"
+	u := hangarAPI + "/projects?limit=24&offset=" + strconv.Itoa(offset) + "&platform=PAPER&sort=-downloads"
 	if q != "" {
 		u += "&q=" + url.QueryEscape(q)
 	}
@@ -406,17 +407,21 @@ func (a *App) handleMarketSearch(w http.ResponseWriter, r *http.Request, u *User
 	if !found {
 		return
 	}
+	offset, err := strconv.Atoi(q.Get("offset"))
+	if q.Get("offset") != "" && (err != nil || offset < 0) {
+		fail(w, http.StatusBadRequest, "Invalid search offset")
+		return
+	}
 	var out []MarketProject
-	var err error
 	switch q.Get("source") {
 	case "modrinth":
-		out, err = a.modrinthSearch(r.Context(), s, q.Get("kind"), q.Get("q"))
+		out, err = a.modrinthSearch(r.Context(), s, q.Get("kind"), q.Get("q"), offset)
 	case "hangar":
 		if s.Software != "paper" && s.Software != "purpur" {
 			fail(w, http.StatusBadRequest, "Hangar lists plugins for Paper servers. Use Modrinth for this server.")
 			return
 		}
-		out, err = a.hangarSearch(r.Context(), q.Get("q"))
+		out, err = a.hangarSearch(r.Context(), q.Get("q"), offset)
 	default:
 		fail(w, http.StatusBadRequest, "Unknown source")
 		return

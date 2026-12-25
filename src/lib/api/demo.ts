@@ -335,13 +335,13 @@ function loadersFor(s: DemoServer): string[] {
   return [s.software];
 }
 
-async function modrinthSearch(s: DemoServer, kind: string, q: string): Promise<MarketProject[]> {
+async function modrinthSearch(s: DemoServer, kind: string, q: string, offset: number): Promise<MarketProject[]> {
   const facets = [
     [`project_type:${kind}`],
     loadersFor(s).map((l) => `categories:${l}`),
     [`versions:${s.version}`],
   ];
-  const url = `${MODRINTH}/search?limit=24&query=${encodeURIComponent(q)}&facets=${encodeURIComponent(JSON.stringify(facets))}`;
+  const url = `${MODRINTH}/search?limit=24&offset=${offset}&query=${encodeURIComponent(q)}&facets=${encodeURIComponent(JSON.stringify(facets))}`;
   const res = await fetch(url);
   if (!res.ok) throw new ApiError(502, "Modrinth is not responding right now");
   const json = (await res.json()) as {
@@ -621,7 +621,7 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
     if (sub === "marketplace/search") {
       if (query.get("source") === "hangar")
         throw new ApiError(503, "Hangar search runs through your installed panel and isn't available in this demo preview");
-      return modrinthSearch(s, query.get("kind") ?? "plugin", query.get("q") ?? "");
+      return modrinthSearch(s, query.get("kind") ?? "plugin", query.get("q") ?? "", Math.max(0, Number.parseInt(query.get("offset") ?? "0", 10) || 0));
     }
     if (sub === "marketplace/versions") return modrinthVersions(s, query.get("projectId") ?? "");
     if (sub === "addons/updates") return [];

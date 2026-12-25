@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowUpCircle, Download, ExternalLink, Loader2, Package, Search, Trash2 } from "@/components/icons";
 import { toast } from "sonner";
 
@@ -28,9 +28,11 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
 
   const installed = useQuery({ queryKey: ["addons", server.id, kind], queryFn: () => api.get<InstalledAddon[]>(`${base}/addons?kind=${kind}`) });
   const updates = useQuery({ queryKey: ["addon-updates", server.id, kind], queryFn: () => api.get<AddonUpdate[]>(`${base}/addons/updates?kind=${kind}`), staleTime: 300000 });
-  const results = useQuery({
+  const results = useInfiniteQuery({
     queryKey: ["market", server.id, kind, source, q],
-    queryFn: () => api.get<MarketProject[]>(`${base}/marketplace/search?kind=${kind}&source=${source}&q=${encodeURIComponent(q)}`),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => api.get<MarketProject[]>(`${base}/marketplace/search?kind=${kind}&source=${source}&q=${encodeURIComponent(q)}&offset=${pageParam}`),
+    getNextPageParam: (lastPage, _pages, offset) => lastPage.length === 24 ? offset + 24 : undefined,
     staleTime: 60000,
   });
   const versions = useQuery({
@@ -61,6 +63,8 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+
+  const projects = [...new Map((results.data?.pages.flat() ?? []).map((p) => [`${p.source}:${p.id}`, p])).values()];
 
   const selected = versions.data?.find((v) => v.id === versionId) ?? versions.data?.find((v) => v.compatible) ?? versions.data?.[0];
 
@@ -136,13 +140,13 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
         </form>
         {results.isPending ? (
           <LoadingBlock label="Searching…" />
-        ) : results.isError ? (
+        ) : results.isError && !results.data ? (
           <ErrorBlock error={results.error} onRetry={() => void results.refetch()} />
-        ) : results.data.length === 0 ? (
+        ) : projects.length === 0 ? (
           <EmptyState icon={Search} title="Nothing found" description={`No ${noun}s match this search for ${server.software} ${server.version}.`} />
         ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {results.data.map((p) => (
+            {projects.map((p) => (
               <button
                 key={`${p.source}:${p.id}`}
                 onClick={() => {
@@ -169,6 +173,18 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
             ))}
           </div>
         )}
+        {projects.length > 0 ? (
+          <div className="flex flex-col items-center gap-2">
+            <p className="text-xs text-muted-foreground" role="status">{projects.length} {noun}s shown</p>
+            {results.isFetchNextPageError ? <p role="alert" className="text-sm text-destructive">{errorMessage(results.error)}</p> : null}
+            {results.hasNextPage ? (
+              <Button variant="outline" disabled={results.isFetching} onClick={() => void results.fetchNextPage()}>
+                {results.isFetchingNextPage ? <Loader2 className="animate-spin" /> : null}
+                {results.isFetchingNextPage ? "Loading more…" : results.isFetchNextPageError ? "Retry loading more" : "Load more"}
+              </Button>
+            ) : <p className="text-xs text-muted-foreground">All results loaded</p>}
+          </div>
+        ) : null}
       </TabsContent>
 
       <TabsContent value="updates" className="mt-4">
