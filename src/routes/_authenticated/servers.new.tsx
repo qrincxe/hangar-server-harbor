@@ -184,7 +184,7 @@ function NewServerPage() {
               className="w-full text-left disabled:cursor-default"
               aria-current={i === step ? "step" : undefined}
             >
-              <span className={cn("block h-1 rounded-full transition-colors", i <= step ? "bg-primary" : "bg-muted")} />
+              <span className={cn("block h-1 rounded-full transition-colors duration-500", i <= step ? "bg-primary" : "bg-muted")} />
               <span className={cn("mt-2 hidden text-xs sm:block", i === step ? "font-medium text-foreground" : "text-muted-foreground")}>
                 {i + 1}. {label}
               </span>
@@ -193,13 +193,13 @@ function NewServerPage() {
         ))}
       </ol>
 
-      <div className="panel p-6">
+      <div className="panel enter p-6 [animation-delay:80ms]">
         <h2 className="mb-5 text-base font-medium">
           Step {step + 1} of {STEPS.length} · {STEPS[step]}
         </h2>
 
         {step === 0 ? (
-          <div className="space-y-5">
+          <div className="enter-slide space-y-5">
             <Field label="Server name">
               <Input autoFocus maxLength={48} placeholder="Survival SMP" value={form.name} onChange={(e) => set("name", e.target.value)} />
             </Field>
@@ -230,7 +230,7 @@ function NewServerPage() {
         ) : null}
 
         {step === 1 ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="enter-slide grid gap-3 sm:grid-cols-2">
             {SOFTWARE.map((s) => {
               const info = SOFTWARE_INFO[s];
               const selected = form.software === s;
@@ -289,7 +289,7 @@ function NewServerPage() {
         ) : null}
 
         {step === 3 ? (
-          <div className="space-y-6">
+          <div className="enter-slide space-y-6">
             <Field label={`Memory · ${formatBytes(form.ramMb * 1024 * 1024, 1)}`} hint={node ? `${node.name} has ${formatBytes(node.memTotal, 0)} in total.` : undefined}>
               <Slider min={1024} max={maxRam} step={512} value={[Math.min(form.ramMb, maxRam)]} onValueChange={(v) => set("ramMb", v[0] ?? 1024)} />
             </Field>
@@ -314,7 +314,7 @@ function NewServerPage() {
         ) : null}
 
         {step === 4 ? (
-          <div className="space-y-5">
+          <div className="enter-slide space-y-5">
             <Field label="Message of the day" hint="Shown in the multiplayer server list.">
               <Input maxLength={59} value={form.motd} onChange={(e) => set("motd", e.target.value)} />
             </Field>
@@ -355,7 +355,7 @@ function NewServerPage() {
         ) : null}
 
         {step === 5 ? (
-          <div className="space-y-5">
+          <div className="enter-slide space-y-5">
             <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
               {[
                 ["Name", form.name],

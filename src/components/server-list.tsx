@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { Link } from "@tanstack/react-router";
 import { Copy, Play, RotateCw, Square } from "lucide-react";
 import { toast } from "sonner";
@@ -66,11 +67,11 @@ export function ServerTable({ servers }: { servers: Server[] }) {
           </tr>
         </thead>
         <tbody>
-          {servers.map((s) => (
-            <tr key={s.id} className="border-b last:border-0 transition-colors hover:bg-accent/40">
+          {servers.map((s, i) => (
+            <tr key={s.id} className="enter-fade border-b transition-colors duration-200 last:border-0 hover:bg-accent/40" style={{ "--i": Math.min(i, 10) } as CSSProperties}>
               <td className="px-5 py-3">
                 <Link to="/servers/$serverId" params={{ serverId: s.id }} className="block min-w-0">
-                  <span className="block truncate font-medium hover:text-primary">{s.name}</span>
+                  <span className="block truncate font-medium transition-colors hover:text-primary">{s.name}</span>
                   <span className="block truncate text-xs text-muted-foreground">
                     {SOFTWARE_INFO[s.software]?.label ?? s.software} {s.version} · {s.nodeName}
                   </span>
@@ -90,7 +91,7 @@ export function ServerTable({ servers }: { servers: Server[] }) {
                 {s.stats?.playersOnline ?? 0} / {s.maxPlayers}
               </td>
               <td className="px-3 py-3">
-                <button onClick={() => copyText(s.address, "Server address copied")} className="group inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground hover:text-foreground">
+                <button onClick={() => copyText(s.address, "Server address copied")} className="group inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground">
                   {s.address}
                   <Copy className="size-3 opacity-0 transition-opacity group-hover:opacity-100" />
                 </button>

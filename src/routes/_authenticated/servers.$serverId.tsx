@@ -2,7 +2,8 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { z } from "zod";
 
-import { ErrorBlock, LoadingBlock, StatusBadge } from "@/components/common";
+import { ErrorBlock, PageSkeleton, StatusBadge } from "@/components/common";
+import { useSlidingIndicator } from "@/components/motion";
 import { AddonsTab } from "@/components/server-tabs/addons";
 import { BackupsTab } from "@/components/server-tabs/backups";
 import { ConsoleTab } from "@/components/server-tabs/console";
@@ -62,18 +63,23 @@ function ServerPage() {
   const { tab } = Route.useSearch();
   const server = useServer(serverId);
 
-  if (server.isPending) return <LoadingBlock />;
+  if (server.isPending) return <PageSkeleton label="Loading server" />;
   if (server.isError) return <ErrorBlock error={server.error} onRetry={() => void server.refetch()} />;
-  const s = server.data;
+  return <ServerView server={server.data} tab={tab} />;
+}
+
+function ServerView({ server: s, tab }: { server: Server; tab: string | undefined }) {
+  const serverId = s.id;
   const tabs = tabsFor(s);
   const active = tabs.find((t) => t.id === tab)?.id ?? "overview";
+  const [navRef, indicator] = useSlidingIndicator<HTMLElement>(`${active}:${tabs.length}`);
 
   return (
     <div>
-      <Link to="/servers" className="mb-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-3.5" /> All servers
+      <Link to="/servers" className="group mb-4 inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
+        <ArrowLeft className="size-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" /> All servers
       </Link>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+      <div className="enter mb-5 flex flex-wrap items-center gap-3">
         <h1 className="min-w-0 truncate text-2xl font-semibold tracking-tight">{s.name}</h1>
         <StatusBadge status={s.status} />
         <span className="text-sm text-muted-foreground">
@@ -81,7 +87,7 @@ function ServerPage() {
         </span>
       </div>
 
-      <nav className="mb-5 flex gap-1 overflow-x-auto border-b" aria-label="Server sections">
+      <nav ref={navRef} className="relative mb-5 flex gap-1 overflow-x-auto border-b" aria-label="Server sections">
         {tabs.map((t) => (
           <Link
             key={t.id}
@@ -89,16 +95,19 @@ function ServerPage() {
             params={{ serverId }}
             search={{ tab: t.id }}
             className={cn(
-              "-mb-px shrink-0 border-b-2 px-3 py-2 text-sm transition-colors",
-              active === t.id ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+              "shrink-0 rounded-t-md px-3 py-2 text-sm transition-colors duration-200",
+              active === t.id ? "font-medium text-foreground" : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
             )}
+            data-active={active === t.id}
             aria-current={active === t.id ? "page" : undefined}
           >
             {t.label}
           </Link>
         ))}
+        <span aria-hidden="true" className="absolute bottom-0 left-0 h-0.5 rounded-full bg-primary transition-[transform,width,opacity] duration-300 ease-soft" style={indicator} />
       </nav>
 
+      <div key={active} className="enter">
       {active === "overview" ? <OverviewTab server={s} /> : null}
       {active === "console" ? <ConsoleTab server={s} /> : null}
       {active === "files" ? <FilesTab server={s} /> : null}
@@ -109,6 +118,7 @@ function ServerPage() {
       {active === "backups" ? <BackupsTab server={s} /> : null}
       {active === "schedules" ? <SchedulesTab server={s} /> : null}
       {active === "settings" ? <SettingsTab key={s.id} server={s} /> : null}
+      </div>
     </div>
   );
 }

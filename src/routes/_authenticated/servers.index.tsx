@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Plus, Search, Server as ServerIcon } from "lucide-react";
 
-import { EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "@/components/common";
+import { EmptyState, ErrorBlock, PageHeader, RowsSkeleton } from "@/components/common";
 import { ServerTable } from "@/components/server-list";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,7 +41,9 @@ function ServersPage() {
         }
       />
       {servers.isPending ? (
-        <LoadingBlock />
+        <div className="panel" role="status" aria-label="Loading servers">
+          <RowsSkeleton rows={5} />
+        </div>
       ) : servers.isError ? (
         <ErrorBlock error={servers.error} onRetry={() => void servers.refetch()} />
       ) : servers.data.length === 0 ? (
@@ -58,7 +60,7 @@ function ServersPage() {
           }
         />
       ) : (
-        <div className="panel">
+        <div className="panel enter">
           <div className="border-b p-3">
             <div className="relative max-w-xs">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />

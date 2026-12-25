@@ -8,6 +8,7 @@ self-hosted build is simulated: unbuilt features are simply absent from the UI.
 - First-time setup with a setup code, sign-in, sessions, password change, admin password
   reset (UI and `minepanel reset-password`), roles and per-server permissions, audit log.
 - Dashboard with live server, node, memory, CPU, storage, network and player figures.
+- Guided tour on first visit, getting-started checklist built from real panel state, in-app Guide page, quick search (Ctrl K) and a three-step first-time setup.
 - Server creation wizard (8 server types, live version lists, Java selection, resource
   validation, automatic port allocation) with install progress.
 - Per server: overview, live console with command history, file manager (browse, upload,

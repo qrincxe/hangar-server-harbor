@@ -39,3 +39,6 @@ use the editor.
 - Verify Go changes with `nix shell nixpkgs#go -c sh -c 'cd backend && go build ./... && go vet ./... && go test ./...'` (GOFLAGS=-mod=mod, GOPATH and GOCACHE under /tmp).
 - No folder under `src/` may be named `server`: the bundler blocks client imports from it.
 - Secrets for the VPS live only in `.env` on the VPS; never commit keys or write them into repo files.
+- Browser storage holds only interface preferences (tour seen, guide hidden) through `src/lib/prefs.ts`; panel data never goes there. Why: the Go panel is the single source of truth.
+- Motion is CSS only: the entrance and loading utilities in `src/styles.css` (`enter`, `stagger`, `shimmer`, `lift`) plus `src/components/motion.tsx`; add no animation library. Why: keeps the self-hosted bundle small and honours reduced-motion in one place.
+- Tour steps point at `data-tour="…"` attributes; keep those when moving the elements they mark. Why: a missing target silently turns a step into a centred card.

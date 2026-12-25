@@ -1,8 +1,10 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Cpu, HardDrive, MemoryStick, Network, Plus, Server as ServerIcon, Users, Database, FolderInput } from "lucide-react";
+import { ArrowRight, Cpu, HardDrive, MemoryStick, Network, Plus, Server as ServerIcon, Users, Database, FolderInput } from "lucide-react";
 
-import { EmptyState, ErrorBlock, LoadingBlock, Meter, OnlineDot, PageHeader, Section, StatCard } from "@/components/common";
+import { EmptyState, ErrorBlock, Meter, OnlineDot, PageHeader, PageSkeleton, RowsSkeleton, Section, StatCard } from "@/components/common";
+import { GettingStarted } from "@/components/getting-started";
+import { AnimatedNumber } from "@/components/motion";
 import { MetricChart } from "@/components/metric-chart";
 import { ServerTable } from "@/components/server-list";
 import { Button } from "@/components/ui/button";
@@ -63,7 +65,7 @@ function DashboardPage() {
   const isAdmin = status.data?.user?.role === "admin";
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: () => api.get<NodeInfo[]>("/nodes"), refetchInterval: 10000, enabled: isAdmin });
 
-  if (dash.isPending) return <LoadingBlock />;
+  if (dash.isPending) return <PageSkeleton label="Loading dashboard" />;
   if (dash.isError) return <ErrorBlock error={dash.error} onRetry={() => void dash.refetch()} />;
   const d = dash.data;
   const history = d.history.map((p) => ({ t: p.t, cpu: p.cpu, mem: p.mem, rx: p.rx, tx: p.tx }));
@@ -76,7 +78,7 @@ function DashboardPage() {
         description="Live view of everything running on your infrastructure."
         actions={
           status.data?.user?.role !== "user" ? (
-            <Button asChild>
+            <Button asChild data-tour="create">
               <Link to="/servers/new">
                 <Plus /> Create server
               </Link>
@@ -85,18 +87,24 @@ function DashboardPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={ServerIcon} label="Servers" value={d.servers.total} hint={<><span className="text-success">{d.servers.running} running</span> · {d.servers.stopped} stopped</>} />
-        <StatCard icon={HardDrive} label="Nodes" value={`${d.nodes.online}/${d.nodes.total}`} hint={d.nodes.offline > 0 ? <span className="text-destructive">{d.nodes.offline} offline</span> : "All online"} />
-        <StatCard icon={Users} label="Players online" value={d.players} hint="Across all running servers" />
-        <StatCard icon={Network} label="Network" value={formatRate(d.net.rx + d.net.tx)} hint={`↓ ${formatRate(d.net.rx)} · ↑ ${formatRate(d.net.tx)}`} />
-        <StatCard icon={Cpu} label="CPU usage" value={formatPercent(d.cpuPercent)} meter={d.cpuPercent} />
-        <StatCard icon={MemoryStick} label="Memory in use" value={formatBytes(d.ram.used)} meter={ratio(d.ram.used, d.ram.total)} hint={`of ${formatBytes(d.ram.total)} total`} />
-        <StatCard icon={Database} label="Memory allocated" value={formatBytes(d.ram.allocated)} meter={ratio(d.ram.allocated, d.ram.total)} hint={`${formatBytes(Math.max(0, d.ram.total - d.ram.allocated))} free to allocate`} />
-        <StatCard icon={HardDrive} label="Storage" value={formatBytes(d.disk.used)} meter={ratio(d.disk.used, d.disk.total)} hint={`of ${formatBytes(d.disk.total)} total`} />
+      {status.data?.user ? (
+        <div className="mb-4 empty:hidden">
+          <GettingStarted role={status.data.user.role} dismissible />
+        </div>
+      ) : null}
+
+      <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4" data-tour="stats">
+        <StatCard icon={ServerIcon} label="Servers" value={<AnimatedNumber value={d.servers.total} />} hint={<><span className="text-success">{d.servers.running} running</span> · {d.servers.stopped} stopped</>} />
+        <StatCard icon={HardDrive} label="Nodes" value={<><AnimatedNumber value={d.nodes.online} />/{d.nodes.total}</>} hint={d.nodes.offline > 0 ? <span className="text-destructive">{d.nodes.offline} offline</span> : "All online"} />
+        <StatCard icon={Users} label="Players online" value={<AnimatedNumber value={d.players} />} hint="Across all running servers" />
+        <StatCard icon={Network} label="Network" value={<AnimatedNumber value={d.net.rx + d.net.tx} format={formatRate} />} hint={`↓ ${formatRate(d.net.rx)} · ↑ ${formatRate(d.net.tx)}`} />
+        <StatCard icon={Cpu} label="CPU usage" value={<AnimatedNumber value={d.cpuPercent} format={formatPercent} />} meter={d.cpuPercent} />
+        <StatCard icon={MemoryStick} label="Memory in use" value={<AnimatedNumber value={d.ram.used} format={formatBytes} />} meter={ratio(d.ram.used, d.ram.total)} hint={`of ${formatBytes(d.ram.total)} total`} />
+        <StatCard icon={Database} label="Memory allocated" value={<AnimatedNumber value={d.ram.allocated} format={formatBytes} />} meter={ratio(d.ram.allocated, d.ram.total)} hint={`${formatBytes(Math.max(0, d.ram.total - d.ram.allocated))} free to allocate`} />
+        <StatCard icon={HardDrive} label="Storage" value={<AnimatedNumber value={d.disk.used} format={formatBytes} />} meter={ratio(d.disk.used, d.disk.total)} hint={`of ${formatBytes(d.disk.total)} total`} />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="stagger mt-4 grid gap-4 lg:grid-cols-2" data-tour="charts">
         <Section title="CPU and memory" description="Average across online nodes">
           {history.length > 1 ? (
             <MetricChart
@@ -128,15 +136,15 @@ function DashboardPage() {
         </Section>
       </div>
 
-      <section className="panel mt-4">
+      <section className="panel enter mt-4 [animation-delay:160ms]" data-tour="servers">
         <header className="flex items-center justify-between border-b px-5 py-3.5">
           <h2 className="text-sm font-medium">Recent servers</h2>
-          <Link to="/servers" className="text-xs text-muted-foreground hover:text-foreground">
-            View all
+          <Link to="/servers" className="group inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
+            View all <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
           </Link>
         </header>
         {servers.isPending ? (
-          <LoadingBlock />
+          <RowsSkeleton />
         ) : recent.length === 0 ? (
           <div className="p-5">
             <EmptyState
@@ -157,7 +165,7 @@ function DashboardPage() {
         )}
       </section>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <div className="stagger mt-4 grid gap-4 lg:grid-cols-3">
         <Section title="Recent activity" className="lg:col-span-2">
           {d.activity.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing has happened yet.</p>
