@@ -28,3 +28,14 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## MinePanel architecture
+
+- The web UI (root, `src/`) only calls `/api/v1` through `src/lib/api/client.ts`; never use server functions or Lovable Cloud for panel data. Why: the product is self-hosted and its backend is the Go service in `backend/`.
+- `VITE_MINEPANEL_LIVE=1` means a real panel; otherwise `src/lib/api/demo.ts` serves labelled sample data. Every new API route needs a demo answer and a type in `src/lib/api/types.ts`. Why: the Lovable preview has no VPS, and the self-hosted build must never show fake data.
+- Go code is one module in `backend/` (`cmd/minepanel`, `cmd/minepanel-agent`, `internal/panel`, `internal/agent`). The panel owns auth, permissions and PostgreSQL; only the agent touches Docker and server files. Why: one agent code path serves standalone and multi-node.
+- New per-server agent routes must be added to `proxyRules` in `backend/internal/panel/servers.go` with their permission. Why: that table is the allowlist between browsers and nodes.
+- The agent exposes fixed operations only; never add an endpoint that runs caller-supplied shell commands or exposes the Docker socket.
+- Verify Go changes with `nix shell nixpkgs#go -c sh -c 'cd backend && go build ./... && go vet ./... && go test ./...'` (GOFLAGS=-mod=mod, GOPATH and GOCACHE under /tmp).
+- No folder under `src/` may be named `server`: the bundler blocks client imports from it.
+- Secrets for the VPS live only in `.env` on the VPS; never commit keys or write them into repo files.

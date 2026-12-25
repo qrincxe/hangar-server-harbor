@@ -1,0 +1,43 @@
+# Feature status
+
+What works today, and what from the product specification is not built yet. Nothing in the
+self-hosted build is simulated: unbuilt features are simply absent from the UI.
+
+## Built
+
+- First-time setup with a setup code, sign-in, sessions, password change, admin password
+  reset (UI and `minepanel reset-password`), roles and per-server permissions, audit log.
+- Dashboard with live server, node, memory, CPU, storage, network and player figures.
+- Server creation wizard (8 server types, live version lists, Java selection, resource
+  validation, automatic port allocation) with install progress.
+- Per server: overview, live console with command history, file manager (browse, upload,
+  download, edit, rename, delete, new file/folder, unzip, search), players (online, ops,
+  whitelist, bans, kick, history), server.properties editor, plugins or mods (Modrinth,
+  Hangar; search, versions, compatibility check, dependencies, checksum, updates, remove),
+  backups (create, restore, download, delete), schedules (restart, backup with retention,
+  command, start, stop), settings (version, Java, limits, environment, restart policy).
+- Multi-node: add node with a short-lived token, remote agent, health, maintenance mode,
+  reconnect, removal.
+- install / update / repair / uninstall scripts and Docker Compose.
+
+## Not built yet
+
+- SFTP access per server.
+- MySQL/MariaDB database management.
+- Importing existing servers and migrating servers between nodes.
+- Notifications and alerts (crash, node offline, resource thresholds, plugin updates).
+- API keys with scoped permissions, and generated REST documentation.
+- User invitations by email (users are created by an administrator with a password).
+- Agent self-update from the panel (re-run the node command to update an agent).
+- Hard disk quotas: the disk allowance is shown and flagged when exceeded, not enforced.
+- CurseForge as a mod source.
+- Automatic backup before a plugin or mod update.
+- Redis (not needed by anything built so far).
+
+## Not verified in the build environment
+
+The panel and agent were compiled, unit-tested and exercised end to end against a real
+PostgreSQL database (setup, sign-in, permissions, files, plugin search and install from
+Modrinth and Hangar, backups, schedules, console connection). The environment had no Docker,
+so starting real Minecraft containers, the Docker image builds and the install scripts have
+not been run yet. Expect to shake out issues on the first real installation.

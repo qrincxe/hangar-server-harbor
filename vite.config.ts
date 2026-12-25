@@ -9,7 +9,12 @@
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
+// MinePanel's self-hosted build (installer/docker/web.Dockerfile) sets MINEPANEL_SELF_HOST=1 to
+// produce a plain Node server instead of the default Cloudflare output.
+const selfHost = process.env["MINEPANEL_SELF_HOST"] === "1";
+
 export default defineConfig({
+  ...(selfHost ? { nitro: { preset: "node-server" } } : {}),
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

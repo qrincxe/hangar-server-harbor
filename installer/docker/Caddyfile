@@ -1,0 +1,26 @@
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	@panel path /api/* /install-agent.sh /downloads/*
+	handle @panel {
+		reverse_proxy panel:8080 {
+			# Large uploads and long console connections.
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+
+	request_body {
+		max_size 4GB
+	}
+
+	header {
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+}
