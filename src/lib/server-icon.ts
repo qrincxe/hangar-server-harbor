@@ -1,4 +1,5 @@
 import { api } from "@/lib/api/client";
+import type { FileEntry } from "@/lib/api/types";
 
 export function validateIconFile(file: Pick<File, "type" | "size">) {
   if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) throw new Error("Choose a PNG, JPG or WebP image.");
@@ -23,8 +24,14 @@ export async function prepareServerIcon(file: File): Promise<{ file: File; previ
   }
 }
 
-export function uploadServerIcon(serverId: string, file: File) {
+export async function uploadServerIcon(serverId: string, file: File) {
   const data = new FormData();
   data.append("files", file, "server-icon.png");
-  return api.post<{ ok: boolean }>(`/servers/${encodeURIComponent(serverId)}/files/upload?path=`, data);
+  const base = `/servers/${encodeURIComponent(serverId)}/files`;
+  const result = await api.post<{ ok: boolean }>(`${base}/upload?path=`, data);
+  const files = await api.get<FileEntry[]>(`${base}?path=`);
+  if (!files.some((entry) => entry.name === "server-icon.png" && !entry.dir && entry.size > 0)) {
+    throw new Error("The upload finished, but server-icon.png wasn't found in the main server folder. Please try saving it again.");
+  }
+  return result;
 }

@@ -1,4 +1,5 @@
 # Current work
-- [x] Add server-icon selection during creation and upload on the server Overview.
-- [x] Give the welcome card distinct Minecraft artwork.
-- [x] Verify uploads, creation, and layouts in the demo preview; real VPS verification remains outside this environment.
+- [x] Show saved server icons on Overview, server titles, server lists, and in Files.
+- [x] Clearly distinguish choosing an image from saving its upload.
+- [x] Verify saved-icon display, replacement, and file navigation in the browser.
+- [x] Check the installed VPS upload forwarding and file permissions in code; direct VPS access is unavailable here.

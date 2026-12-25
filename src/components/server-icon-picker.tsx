@@ -8,23 +8,24 @@ import { prepareServerIcon } from "@/lib/server-icon";
 
 export type SelectedIcon = { file: File; preview: string };
 
-export function ServerIconPicker({ value, onChange, software, disabled = false }: {
+export function ServerIconPicker({ value, onChange, software, disabled = false, savedPreview }: {
   value: SelectedIcon | null;
   onChange: (icon: SelectedIcon | null) => void;
   software: string;
   disabled?: boolean;
+  savedPreview?: string | undefined;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-surface p-4">
-      {value ? <img src={value.preview} alt="Selected server icon" width={64} height={64} className="pixel-tile size-16 shrink-0 [image-rendering:pixelated]" /> : <BlockIcon software={software} className="size-16" />}
+      {value || savedPreview ? <img src={value?.preview ?? savedPreview} alt={value ? "Selected server icon" : "Saved server icon"} width={64} height={64} className="pixel-tile size-16 shrink-0 [image-rendering:pixelated]" /> : <BlockIcon software={software} className="size-16" />}
       <div className="min-w-0 flex-1 space-y-2">
         <p className="text-sm font-medium">Server icon <span className="font-normal text-muted-foreground">· optional</span></p>
         <p className="text-xs text-muted-foreground">PNG, JPG or WebP, up to 5 MB. Center-cropped and converted to Minecraft’s 64 × 64 PNG.</p>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" disabled={disabled || busy} onClick={() => input.current?.click()}>
-            {busy ? <Loader2 className="animate-spin" /> : <Upload />} {value ? "Change icon" : "Choose icon"}
+            {busy ? <Loader2 className="animate-spin" /> : <Upload />} {value || savedPreview ? "Change icon" : "Choose icon"}
           </Button>
           {value ? <Button type="button" variant="ghost" size="sm" disabled={disabled || busy} onClick={() => onChange(null)}><X /> Clear selection</Button> : null}
         </div>

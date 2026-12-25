@@ -1,4 +1,4 @@
-import { BlockIcon } from "@/components/pixel-art";
+import { ServerIcon } from "@/components/server-icon";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ArrowLeft } from "@/components/icons";
 import { z } from "zod";
@@ -81,7 +81,7 @@ function ServerView({ server: s, tab }: { server: Server; tab: string | undefine
         <ArrowLeft className="size-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" /> All servers
       </Link>
       <div className="enter mb-5 flex flex-wrap items-center gap-3">
-        <BlockIcon software={s.software} className="size-9" />
+        <ServerIcon server={s} className="size-9" />
         <h1 className="min-w-0 truncate font-pixel text-[28px] leading-tight font-semibold">{s.name}</h1>
         <StatusBadge status={s.status} />
         <span className="text-sm text-muted-foreground">

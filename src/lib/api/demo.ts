@@ -659,14 +659,14 @@ function enrollment(n: NodeInfo) {
   };
 }
 
-function demoFiles(
+async function demoFiles(
   s: DemoServer,
   method: string,
   sub: string,
   query: URLSearchParams,
   b: Record<string, unknown>,
   raw: unknown,
-): unknown {
+): Promise<unknown> {
   const fs = fsFor(s.id);
   const clean = (p: string) => p.split("/").filter((x) => x && x !== "." && x !== "..").join("/");
   const entry = (p: string): FileEntry => ({
@@ -715,7 +715,17 @@ function demoFiles(
   }
   if (sub === "files/upload" && raw instanceof FormData) {
     const dir = clean(query.get("path") ?? "");
-    for (const f of raw.getAll("files")) if (f instanceof File) fs[dir ? `${dir}/${f.name}` : f.name] = "";
+    for (const f of raw.getAll("files")) if (f instanceof File) {
+      const path = dir ? `${dir}/${f.name}` : f.name;
+      // Demo data stays in memory, but retain the icon bytes so navigation can preview it.
+      fs[path] = f.name === "server-icon.png" && f.type === "image/png" && f.size <= 5 * 1024 * 1024
+        ? await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error("Couldn't read the demo icon."));
+          reader.readAsDataURL(f);
+        }) : "";
+    }
     return { ok: true };
   }
   throw new ApiError(404, "Not available in the demo preview");

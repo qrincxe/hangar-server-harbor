@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { ErrorBlock, LoadingBlock } from "@/components/common";
 import { Tip } from "@/components/tip";
+import { ServerIcon } from "@/components/server-icon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -153,8 +154,8 @@ export function FilesTab({ server }: { server: Server }) {
         <ul>
           {list.data.map((entry) => (
             <li key={entry.path} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b px-4 py-2 last:border-0 hover:bg-accent/40">
-              <button className="flex min-w-0 items-center gap-3 text-left text-sm" onClick={() => void open(entry)}>
-                {entry.dir ? <Folder className="size-4 shrink-0 text-primary" /> : <FileIcon className="size-4 shrink-0 text-muted-foreground" />}
+              <button aria-label={query ? entry.path : entry.name} className="flex min-w-0 items-center gap-3 text-left text-sm" onClick={() => void open(entry)}>
+                {entry.path === "server-icon.png" && !entry.dir ? <ServerIcon server={server} className="size-6" /> : entry.dir ? <Folder className="size-4 shrink-0 text-primary" /> : <FileIcon className="size-4 shrink-0 text-muted-foreground" />}
                 <span className="truncate">{query ? entry.path : entry.name}</span>
               </button>
               <div className="flex shrink-0 items-center gap-4 text-xs text-muted-foreground">

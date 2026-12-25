@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { Meter, StatusBadge } from "@/components/common";
 import { Button } from "@/components/ui/button";
-import { BlockIcon } from "@/components/pixel-art";
+import { ServerIcon } from "@/components/server-icon";
 import { Tip } from "@/components/tip";
 import { can, usePower } from "@/hooks/use-panel";
 import type { Server } from "@/lib/api/types";
@@ -65,7 +65,7 @@ export function ServerTable({ servers }: { servers: Server[] }) {
             <tr key={s.id} className="enter-fade border-b transition-colors duration-200 last:border-0 hover:bg-accent/40" style={{ "--i": Math.min(i, 10) } as CSSProperties}>
               <td className="px-5 py-3">
                 <Link to="/servers/$serverId" params={{ serverId: s.id }} className="group/row flex min-w-0 items-center gap-3">
-                  <BlockIcon software={s.software} />
+                  <ServerIcon server={s} />
                   <span className="min-w-0">
                     <span className="block truncate font-medium transition-colors group-hover/row:text-primary">{s.name}</span>
                     <span className="block truncate text-xs text-muted-foreground">

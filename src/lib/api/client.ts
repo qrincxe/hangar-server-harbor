@@ -59,6 +59,24 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body ?? {}),
   delete: <T>(path: string) => request<T>("DELETE", path),
+  /** Read an icon through the same authenticated file API, never a public asset host. */
+  fileImage: async (path: string): Promise<string> => {
+    if (!LIVE) {
+      const result = await request<{ content: string }>("GET", path.replace("/download?", "/content?"));
+      if (!result.content.startsWith("data:image/png;base64,")) throw new Error("No preview is available for this icon.");
+      return result.content;
+    }
+    const response = await fetch(BASE + path, { credentials: "same-origin", headers: { "X-Requested-With": "MinePanel" }, cache: "no-store" });
+    if (!response.ok) throw new ApiError(response.status, "Couldn't load the saved server icon.");
+    const blob = await response.blob();
+    if (blob.size > 5 * 1024 * 1024) throw new Error("This server icon is too large to preview.");
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Couldn't read this icon."));
+      reader.onerror = () => reject(new Error("Couldn't read this icon."));
+      reader.readAsDataURL(new Blob([blob], { type: "image/png" }));
+    });
+  },
   /** Direct URL for file downloads. Only meaningful against a real panel. */
   downloadUrl: (path: string) => (LIVE ? BASE + path : null),
 };

@@ -10,6 +10,7 @@ describe("Minecraft server icons", () => {
   });
   it("uploads to the main server folder with Minecraft's fixed filename", async () => {
     const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true });
+    const get = vi.spyOn(api, "get").mockResolvedValue([{ name: "server-icon.png", dir: false, size: 4 }]);
     try {
       await uploadServerIcon("test-id", new File(["test"], "anything.png", { type: "image/png" }));
       expect(post).toHaveBeenCalledOnce();
@@ -18,6 +19,14 @@ describe("Minecraft server icons", () => {
       expect(body).toBeInstanceOf(FormData);
       expect((body as FormData).getAll("files")).toHaveLength(1);
       expect(((body as FormData).get("files") as File).name).toBe("server-icon.png");
-    } finally { post.mockRestore(); }
+      expect(get).toHaveBeenCalledWith("/servers/test-id/files?path=");
+    } finally { post.mockRestore(); get.mockRestore(); }
+  });
+  it("doesn't claim success when the uploaded file is missing", async () => {
+    const post = vi.spyOn(api, "post").mockResolvedValue({ ok: true });
+    const get = vi.spyOn(api, "get").mockResolvedValue([]);
+    try {
+      await expect(uploadServerIcon("test-id", new File(["test"], "icon.png", { type: "image/png" }))).rejects.toThrow("wasn't found");
+    } finally { post.mockRestore(); get.mockRestore(); }
   });
 });
