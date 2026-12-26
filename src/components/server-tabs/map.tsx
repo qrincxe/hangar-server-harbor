@@ -231,7 +231,6 @@ function MapViewer({ server, status }: { server: Server; status: MapStatus }) {
           />
         </div>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">If the map stops loading after a long break, press Reload to open it again.</p>
     </Section>
   );
 }
