@@ -45,6 +45,7 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ["addons", server.id, kind] });
     void qc.invalidateQueries({ queryKey: ["addon-updates", server.id, kind] });
+    void qc.invalidateQueries({ queryKey: ["map-status", server.id] });
   };
 
   const install = useMutation({

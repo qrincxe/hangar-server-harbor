@@ -36,7 +36,10 @@ export function FilesTab({ server }: { server: Server }) {
     queryFn: () =>
       api.get<FileEntry[]>(query ? `${base}/search?q=${encodeURIComponent(query)}` : `${base}?path=${encodeURIComponent(dir)}`),
   });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["files", server.id] });
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["map-status", server.id] });
+    return qc.invalidateQueries({ queryKey: ["files", server.id] });
+  };
   const run = useMutation({
     mutationFn: (fn: () => Promise<unknown>) => fn(),
     onSuccess: () => void refresh(),

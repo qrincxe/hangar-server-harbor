@@ -480,6 +480,17 @@ func (a *Agent) ensureWorldMaps(id string) {
 	}
 }
 
+func (a *Agent) mapInstalled(id, jarDir string) bool {
+	items, _ := os.ReadDir(filepath.Join(a.dataDir(id), jarDir))
+	for _, it := range items {
+		lower := strings.ToLower(it.Name())
+		if !it.IsDir() && strings.HasSuffix(lower, ".jar") && strings.Contains(lower, "bluemap") {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *Agent) mapStatus(id string) (*mapStatus, error) {
 	spec, err := a.loadSpec(id)
 	if err != nil {
@@ -492,12 +503,11 @@ func (a *Agent) mapStatus(id string) (*mapStatus, error) {
 		return st, nil
 	}
 	st.Supported = true
-	items, _ := os.ReadDir(filepath.Join(a.dataDir(id), jarDir))
-	for _, it := range items {
-		lower := strings.ToLower(it.Name())
-		if !it.IsDir() && strings.HasSuffix(lower, ".jar") && strings.Contains(lower, "bluemap") {
-			st.Installed = true
-		}
+	st.Installed = a.mapInstalled(id, jarDir)
+	// Removing the plugin keeps its settings and rendered maps on disk. Those
+	// saved files must not make the panel report an installed, live map.
+	if !st.Installed {
+		return st, nil
 	}
 	if p, err := a.resolve(id, config); err == nil {
 		if raw, err := os.ReadFile(p); err == nil {
@@ -592,6 +602,16 @@ func (a *Agent) handleMapAccept(w http.ResponseWriter, r *http.Request) {
 // expects missing tiles to answer "no content" rather than an error.
 func (a *Agent) handleMapFile(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	spec, err := a.loadSpec(id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	jarDir, _ := mapLayout(spec.Software)
+	if jarDir == "" || !a.mapInstalled(id, jarDir) {
+		http.NotFound(w, r)
+		return
+	}
 	rel := strings.TrimPrefix(path.Clean("/"+r.PathValue("path")), "/")
 	if rel == "" || strings.HasSuffix(r.PathValue("path"), "/") {
 		rel = path.Join(rel, "index.html")

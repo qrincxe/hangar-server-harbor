@@ -23,6 +23,7 @@ export function UploadAddon({ server, kind }: { server: Server; kind: AddonKind 
       void qc.invalidateQueries({ queryKey: ["addons", server.id, kind] });
       void qc.invalidateQueries({ queryKey: ["addon-updates", server.id, kind] });
       void qc.invalidateQueries({ queryKey: ["files", server.id] });
+      void qc.invalidateQueries({ queryKey: ["map-status", server.id] });
       setOpen(false); setFile(null); setError("");
     },
     onError: (e) => { setError(errorMessage(e)); void qc.invalidateQueries({ queryKey: ["addons", server.id, kind] }); },

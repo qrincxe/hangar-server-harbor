@@ -85,7 +85,7 @@ export function MapTab({ server }: { server: Server }) {
       </Section>
     );
 
-  if (st.ready)
+  if (st.installed && st.ready)
     return (
       <MapViewer
         server={server}

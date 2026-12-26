@@ -19,6 +19,23 @@ function mount(s: Server, status: MapStatus) {
 }
 
 describe("Map tab", () => {
+  it("shows installation instead of saved maps when BlueMap is removed", async () => {
+    mount(server(), { supported: true, installed: false, accepted: true, ready: true, drawn: 6, view: { map: "world", x: 0, z: 0, distance: 250 } });
+    expect(await screen.findByRole("button", { name: "Install BlueMap" })).toBeVisible();
+    expect(screen.queryByTitle("Live map of Survival")).toBeNull();
+    expect(api.post).not.toHaveBeenCalledWith("/servers/s1/map/session");
+  });
+
+  it("removes an open map when refreshed status reports the plugin was deleted", async () => {
+    vi.mocked(api.post).mockResolvedValue({ url: "/api/v1/map/abc123/" } as never);
+    mount(server(), { supported: true, installed: true, accepted: true, ready: true, drawn: 1 });
+    await screen.findByTitle("Live map of Survival");
+    vi.mocked(api.get).mockResolvedValue({ supported: true, installed: false, accepted: false, ready: false, drawn: 0 } as never);
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(await screen.findByRole("button", { name: "Install BlueMap" })).toBeVisible();
+    expect(screen.queryByTitle("Live map of Survival")).toBeNull();
+  });
+
   it("installs the newest compatible BlueMap release as the first step", async () => {
     vi.mocked(api.post).mockResolvedValue({ installed: ["bluemap-5.jar"] } as never);
     mount(server(), { supported: true, installed: false, accepted: false, ready: false, drawn: 0 });

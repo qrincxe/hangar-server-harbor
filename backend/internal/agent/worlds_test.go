@@ -326,6 +326,27 @@ func TestMapSetupAndFiles(t *testing.T) {
 			t.Fatalf("%s must not be served, got %d", p, w.Code)
 		}
 	}
+	jar := filepath.Join(data, "plugins", "bluemap-5.31-paper.jar")
+	if err := os.Remove(jar); err != nil {
+		t.Fatal(err)
+	}
+	if st := status("GET", "/map/status"); st.Installed || st.Ready || st.Accepted || st.Drawn != 0 || st.View != nil || st.PlayersLost {
+		t.Fatalf("saved map must not appear live after removing BlueMap: %+v", st)
+	}
+	if w := get("/map/files/"); w.Code != http.StatusNotFound {
+		t.Fatalf("old map links must stop serving after removal: %d", w.Code)
+	}
+	for _, p := range []string{conf, filepath.Join(web, "settings.json"), filepath.Join(web, "maps", "world", "textures.json.gz")} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("removing BlueMap must keep saved data: %s: %v", p, err)
+		}
+	}
+	if err := os.WriteFile(jar, []byte("jar"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if st := status("GET", "/map/status"); !st.Installed || !st.Ready || !st.Accepted {
+		t.Fatalf("reinstall must reuse saved maps and settings: %+v", st)
+	}
 
 	vanilla, _ := worldAgent(t, "vanilla", "1.21.4")
 	a = vanilla
@@ -334,8 +355,21 @@ func TestMapSetupAndFiles(t *testing.T) {
 	}
 }
 
+func installTestBlueMap(t *testing.T, a *Agent, software string) {
+	t.Helper()
+	dir, _ := mapLayout(software)
+	jar := filepath.Join(a.dataDir(testID), dir, "bluemap-test.jar")
+	if err := os.MkdirAll(filepath.Dir(jar), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(jar, []byte("jar"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestMapOpensOverDrawnTerrain(t *testing.T) {
 	a, _ := worldAgent(t, "paper", "1.21.4")
+	installTestBlueMap(t, a, "paper")
 	web := filepath.Join(a.dataDir(testID), mapWebRoot)
 	write := func(rel, body string) {
 		p := filepath.Join(web, rel)
@@ -366,6 +400,7 @@ func TestMapOpensOverDrawnTerrain(t *testing.T) {
 
 func TestMapFollowsWorldSwitchWithoutOldMapFallback(t *testing.T) {
 	a, _ := worldAgent(t, "paper", "1.21.4")
+	installTestBlueMap(t, a, "paper")
 	web := filepath.Join(a.dataDir(testID), mapWebRoot)
 	write := func(rel, body string) {
 		t.Helper()
@@ -416,6 +451,7 @@ func TestMapMatchesCustomIDToActiveOverworld(t *testing.T) {
 	for _, software := range []string{"paper", "fabric"} {
 		t.Run(software, func(t *testing.T) {
 			a, _ := worldAgent(t, software, "1.21.4")
+			installTestBlueMap(t, a, software)
 			data := a.dataDir(testID)
 			write := func(rel, body string) {
 				t.Helper()
@@ -447,6 +483,7 @@ func TestWorldInUseGetsItsOwnMaps(t *testing.T) {
 	for _, tc := range []struct{ software, netherWorld string }{{"paper", "survival_nether"}, {"fabric", "survival"}} {
 		t.Run(tc.software, func(t *testing.T) {
 			a, _ := worldAgent(t, tc.software, "1.21.4")
+			installTestBlueMap(t, a, tc.software)
 			data := a.dataDir(testID)
 			write := func(rel, body string) {
 				t.Helper()
@@ -512,6 +549,7 @@ func TestWorldInUseGetsItsOwnMaps(t *testing.T) {
 
 func TestWorldChangesOnlyTouchTheirOwnMaps(t *testing.T) {
 	a, _ := worldAgent(t, "paper", "1.21.4")
+	installTestBlueMap(t, a, "paper")
 	data := a.dataDir(testID)
 	write := func(rel, body string) {
 		t.Helper()
@@ -607,6 +645,7 @@ func TestWorldChosenInSettingsOrFilesGetsMaps(t *testing.T) {
 
 func TestMapPlayersAndModernWorldLayout(t *testing.T) {
 	a, _ := worldAgent(t, "paper", "26.4.1")
+	installTestBlueMap(t, a, "paper")
 	data := a.dataDir(testID)
 	write := func(rel, body string) {
 		t.Helper()
