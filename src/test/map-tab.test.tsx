@@ -5,12 +5,12 @@ import { MapTab, mapAddress } from "@/components/server-tabs/map";
 import { api } from "@/lib/api/client";
 import type { MapStatus, Server } from "@/lib/api/types";
 
-vi.mock("@/lib/api/client", () => ({ LIVE: true, api: { get: vi.fn(), post: vi.fn() }, errorMessage: (e: Error) => e.message }));
+vi.mock("@/lib/api/client", () => ({ LIVE: true, api: { get: vi.fn(), post: vi.fn(), delete: vi.fn() }, errorMessage: (e: Error) => e.message }));
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 const server = (over: Partial<Server> = {}) => ({ id: "s1", name: "Survival", software: "paper", version: "1.21.4", status: "stopped", permissions: ["worlds", "plugins", "power"], ...over }) as Server;
 function mount(s: Server, status: MapStatus) {
-  vi.mocked(api.get).mockImplementation(async (path) => (path.endsWith("/map/status") ? status : [
+  vi.mocked(api.get).mockImplementation(async (path) => (path.endsWith("/map/status") ? status : path.includes("/addons?") ? [{ file: "BlueMap-old.jar" }, { file: "bluemap-5.jar" }, { file: "essentials.jar" }] : [
     { id: "old", compatible: false, externalUrl: null }, { id: "v5", compatible: true, externalUrl: null },
   ]) as never);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -47,6 +47,24 @@ describe("Map tab", () => {
     expect(screen.queryByText("Nothing has been drawn yet, so the map is black")).toBeNull();
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-pointer-lock");
     expect(api.post).toHaveBeenCalledWith("/servers/s1/map/session");
+  });
+
+  it("offers to reinstall BlueMap when players are online but can't be placed on the map", async () => {
+    vi.mocked(api.post).mockImplementation(async (path) => (path.endsWith("/addons") ? { installed: ["bluemap-5.jar"] } : { url: "/api/v1/map/abc123/" }) as never);
+    mount(server(), { supported: true, installed: true, accepted: true, ready: true, drawn: 6, playersLost: true, view: { map: "world", x: 0, z: 0, distance: 250 } });
+    expect(await screen.findByText("Players can't be shown on this map")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Reinstall BlueMap" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/servers/s1/addons", expect.objectContaining({ versionId: "v5" })));
+    // Only the stale copy of BlueMap is removed, never another plugin or the new file.
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith("/servers/s1/addons?kind=plugin&file=BlueMap-old.jar"));
+    expect(api.delete).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no player warning on a healthy map", async () => {
+    vi.mocked(api.post).mockResolvedValue({ url: "/api/v1/map/abc123/" } as never);
+    mount(server(), { supported: true, installed: true, accepted: true, ready: true, drawn: 6, view: { map: "world", x: 0, z: 0, distance: 250 } });
+    await screen.findByTitle("Live map of Survival");
+    expect(screen.queryByText("Players can't be shown on this map")).toBeNull();
   });
 
   it("says why the map is black while no terrain has been drawn", async () => {

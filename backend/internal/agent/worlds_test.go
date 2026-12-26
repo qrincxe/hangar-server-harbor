@@ -604,3 +604,86 @@ func TestWorldChosenInSettingsOrFilesGetsMaps(t *testing.T) {
 		t.Fatal("a world chosen by editing the file got no map", err)
 	}
 }
+
+func TestMapPlayersAndModernWorldLayout(t *testing.T) {
+	a, _ := worldAgent(t, "paper", "26.4.1")
+	data := a.dataDir(testID)
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(data, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(rel string) string {
+		raw, _ := os.ReadFile(filepath.Join(data, rel))
+		return string(raw)
+	}
+	write("server.properties", "level-name=survival\n")
+
+	// Before BlueMap has set itself up, nothing is written for it.
+	a.ensureWorldMaps(testID)
+	if read("plugins/BlueMap/plugin.conf") != "" {
+		t.Fatal("no BlueMap settings may appear before BlueMap is set up")
+	}
+
+	// BlueMap's own file has player saving commented out: the panel turns it on, once.
+	write("plugins/BlueMap/plugin.conf", "live-player-markers: true\n#write-players-interval: 3\nskin-download: true\n")
+	a.ensureWorldMaps(testID)
+	want := "live-player-markers: true\nwrite-players-interval: 3\nskin-download: true\n"
+	if got := read("plugins/BlueMap/plugin.conf"); got != want {
+		t.Fatalf("player saving not turned on: %q", got)
+	}
+	// A value the owner chose stays.
+	write("plugins/BlueMap/plugin.conf", "write-players-interval: 0\n")
+	a.ensureWorldMaps(testID)
+	if got := read("plugins/BlueMap/plugin.conf"); got != "write-players-interval: 0\n" {
+		t.Fatalf("the owner's value was changed: %q", got)
+	}
+	// A file without the setting gets it added.
+	write("plugins/BlueMap/plugin.conf", "skin-download: true\n")
+	a.ensureWorldMaps(testID)
+	if got := read("plugins/BlueMap/plugin.conf"); !strings.Contains(got, "skin-download: true\n") || !strings.Contains(got, "\nwrite-players-interval: 3\n") {
+		t.Fatalf("player saving not added: %q", got)
+	}
+
+	// Since Minecraft 26.1 the Nether and the End live inside the world's folder, so their maps
+	// point at that folder too, not at folders beside it that no longer exist.
+	for _, m := range []struct{ id, dimension string }{{"world", "minecraft:overworld"}, {"world_the_nether", "minecraft:the_nether"}, {"world_the_end", "minecraft:the_end"}} {
+		write("plugins/BlueMap/maps/"+m.id+".conf", "world: \"world\"\ndimension: \""+m.dimension+"\"\nname: \"x\"\n")
+	}
+	a.ensureWorldMaps(testID)
+	for _, name := range []string{"survival", "survival_nether", "survival_the_end"} {
+		if got := mapConfigValue([]byte(read("plugins/BlueMap/maps/"+name+".conf")), "world"); got != "survival" {
+			t.Fatalf("%s points at %q", name, got)
+		}
+	}
+
+	// A map written for the old layout is repaired instead of doubled.
+	write("plugins/BlueMap/maps/survival_nether.conf", "world: \"survival_nether\"\ndimension: \"minecraft:the_nether\"\nname: \"n\"\n")
+	a.ensureWorldMaps(testID)
+	if got := mapConfigValue([]byte(read("plugins/BlueMap/maps/survival_nether.conf")), "world"); got != "survival" || read("plugins/BlueMap/maps/survival_nether_2.conf") != "" {
+		t.Fatalf("old-layout map not repaired: %q", got)
+	}
+
+	// Players that BlueMap puts in none of its maps are reported; a player in another dimension is not.
+	write(mapWebRoot+"/index.html", "<html></html>")
+	write(mapWebRoot+"/settings.json", `{"maps":["survival","survival_nether"]}`)
+	write(mapWebRoot+"/maps/survival/live/players.json", `{"players":[{"name":"Alex","foreign":true}]}`)
+	write(mapWebRoot+"/maps/survival_nether/live/players.json", `{"players":[{"name":"Alex","foreign":true}]}`)
+	if st, err := a.mapStatus(testID); err != nil || !st.Ready || !st.PlayersLost {
+		t.Fatalf("lost players not reported: %+v %v", st, err)
+	}
+	write(mapWebRoot+"/maps/survival_nether/live/players.json", `{"players":[{"name":"Alex","foreign":false}]}`)
+	if st, _ := a.mapStatus(testID); st.PlayersLost {
+		t.Fatal("a player in the Nether is not lost")
+	}
+	write(mapWebRoot+"/maps/survival_nether/live/players.json", `{"players":[]}`)
+	write(mapWebRoot+"/maps/survival/live/players.json", `{"players":[]}`)
+	if st, _ := a.mapStatus(testID); st.PlayersLost {
+		t.Fatal("an empty server has no lost players")
+	}
+}

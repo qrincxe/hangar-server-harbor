@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // BlueMap draws the map inside the Minecraft server and writes it to this folder. The agent
@@ -46,6 +47,10 @@ type mapStatus struct {
 	// often nothing but black.
 	Drawn int      `json:"drawn"`
 	View  *mapView `json:"view,omitempty"`
+	// PlayersLost is set when players are online but BlueMap places them in none of its maps, so
+	// the viewer lists them without drawing them. That is what a BlueMap release built for another
+	// Minecraft version does: it no longer recognises the worlds the server has loaded.
+	PlayersLost bool `json:"playersLost"`
 }
 
 type mapView struct {
@@ -285,6 +290,85 @@ func (a *Agent) removeWorldMaps(id, name string, forget bool) {
 	}
 }
 
+var (
+	playersOff = regexp.MustCompile(`(?m)^[ \t]*#[ \t]*write-players-interval[ \t]*[:=].*$`)
+	playersSet = regexp.MustCompile(`(?m)^[ \t]*write-players-interval[ \t]*[:=]`)
+)
+
+// ensureMapPlayers makes BlueMap save where players are, every few seconds. The panel shows the
+// map from BlueMap's saved files instead of opening BlueMap's own port, and BlueMap leaves
+// players out of those files unless told to. A value the owner set themselves is kept.
+func (a *Agent) ensureMapPlayers(id, config string) {
+	dir := filepath.Dir(config)
+	p, err := a.resolve(id, dir+"/plugin.conf")
+	if err != nil {
+		return
+	}
+	const line = "write-players-interval: 3"
+	raw, err := os.ReadFile(p)
+	switch {
+	case os.IsNotExist(err):
+		// Only once BlueMap's settings folder exists; BlueMap fills in every other setting.
+		if core, cerr := a.resolve(id, config); cerr != nil {
+			return
+		} else if _, serr := os.Stat(core); serr != nil {
+			return
+		}
+		raw = []byte("# Written by MinePanel. BlueMap fills in every other setting with its defaults.\n" + line + "\n")
+	case err != nil || len(raw) > 1<<20 || playersSet.Match(raw):
+		return
+	case playersOff.Match(raw):
+		first := true
+		raw = playersOff.ReplaceAllFunc(raw, func(old []byte) []byte {
+			if !first {
+				return old
+			}
+			first = false
+			return []byte(line)
+		})
+	default:
+		raw = append(append(raw, '\n'), []byte(line+"\n")...)
+	}
+	if info, err := os.Lstat(p); err == nil && !info.Mode().IsRegular() {
+		return
+	}
+	if os.WriteFile(p, raw, 0o644) == nil {
+		own(p)
+	}
+}
+
+// mapPlayersLost reports players who are online but belong to none of BlueMap's maps.
+func (a *Agent) mapPlayersLost(id string, maps []string) bool {
+	online, placed := false, false
+	for _, m := range maps {
+		if !mapName.MatchString(m) {
+			continue
+		}
+		p, err := a.resolve(id, mapWebRoot+"/maps/"+m+"/live/players.json")
+		if err != nil {
+			continue
+		}
+		// BlueMap rewrites this file every few seconds; an old one is from an earlier run.
+		info, err := os.Stat(p)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 || time.Since(info.ModTime()) > time.Minute {
+			continue
+		}
+		var saved struct {
+			Players []struct {
+				Foreign bool `json:"foreign"`
+			} `json:"players"`
+		}
+		if raw, err := os.ReadFile(p); err != nil || json.Unmarshal(raw, &saved) != nil {
+			continue
+		}
+		for _, pl := range saved.Players {
+			online = true
+			placed = placed || !pl.Foreign
+		}
+	}
+	return online && !placed
+}
+
 // ensureWorldMaps gives the world in use its own BlueMap maps. BlueMap writes its map settings
 // once, for the worlds that exist on its first start, and never adds one for a world chosen
 // later: it would keep drawing the old world forever. Existing maps are left untouched.
@@ -297,6 +381,7 @@ func (a *Agent) ensureWorldMaps(id string) {
 	if config == "" {
 		return
 	}
+	a.ensureMapPlayers(id, config)
 	dirRel, found := a.mapConfigs(id)
 	taken := map[string]bool{}
 	for _, f := range found {
@@ -310,9 +395,22 @@ func (a *Agent) ensureWorldMaps(id string) {
 	if !worldName.MatchString(active) {
 		return
 	}
+	// Plugin servers kept the Nether and the End in folders beside the world until Minecraft 26.1;
+	// since then every dimension lives inside the world's own folder, as on mod servers.
+	beside := jarDir == "plugins" && !a.realDir(id, filepath.Join(active, "dimensions"))
+	if beside && !a.realDir(id, active+dimensionSuffixes[0]) {
+		// A world that has not been generated yet follows what BlueMap wrote for the others.
+		for _, f := range found {
+			for _, g := range found {
+				if f.dimension == "minecraft:overworld" && g.dimension != f.dimension && g.world == f.world && f.world != "" {
+					beside = false
+				}
+			}
+		}
+	}
 	for _, d := range mapDimensions {
 		folder := active
-		if jarDir == "plugins" {
+		if beside {
 			folder = active + d.suffix
 		}
 		var template []byte
@@ -320,6 +418,18 @@ func (a *Agent) ensureWorldMaps(id string) {
 		for _, f := range found {
 			if f.dimension != d.dimension {
 				continue
+			}
+			// A map still pointing at a folder beside the world, which this layout does not have,
+			// is one BlueMap refuses to load: point it at the world itself.
+			if !beside && d.suffix != "" && f.world == active+d.suffix && !a.realDir(id, f.world) && mapWorldLine.Match(f.raw) {
+				if p, err := a.resolve(id, dirRel+"/"+f.id+".conf"); err == nil {
+					fixed := mapWorldLine.ReplaceAllLiteral(f.raw, []byte("world: "+strconv.Quote(active)))
+					if os.WriteFile(p, fixed, 0o644) == nil {
+						own(p)
+						have = true
+						continue
+					}
+				}
 			}
 			if f.world == folder {
 				have = true
@@ -408,6 +518,16 @@ func (a *Agent) mapStatus(id string) (*mapStatus, error) {
 		// Old maps may remain on disk after a switch. Their webapp is not proof
 		// that the active world's map has been registered yet.
 		st.Ready = st.View != nil
+	}
+	if st.Ready {
+		var root struct {
+			Maps []string `json:"maps"`
+		}
+		if p, err := a.resolve(id, mapWebRoot+"/settings.json"); err == nil {
+			if raw, err := os.ReadFile(p); err == nil && json.Unmarshal(raw, &root) == nil {
+				st.PlayersLost = a.mapPlayersLost(id, root.Maps)
+			}
+		}
 	}
 	return st, nil
 }

@@ -7,7 +7,7 @@ import { EmptyState, ErrorBlock, LoadingBlock, Section } from "@/components/comm
 import { Check, Download, Loader2, MapIcon, Maximize, Play, RefreshCw, ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { LIVE, api, errorMessage } from "@/lib/api/client";
-import type { MapStatus, MarketVersion, Server } from "@/lib/api/types";
+import type { InstalledAddon, MapStatus, MarketVersion, Server } from "@/lib/api/types";
 import { SOFTWARE_INFO } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +22,8 @@ export function MapTab({ server }: { server: Server }) {
     queryFn: () => api.get<MapStatus>(`${base}/map/status`),
     // While BlueMap is drawing its first map, keep checking until it is there.
     // The same goes for a map that exists but has no terrain on it yet.
-    refetchInterval: (q) => (q.state.data?.installed && q.state.data.accepted && !(q.state.data.ready && q.state.data.drawn > 0) ? 10000 : false),
+    // An open map is checked now and then, so a problem with player markers shows up by itself.
+    refetchInterval: (q) => (q.state.data?.installed && q.state.data.accepted ? (q.state.data.ready && q.state.data.drawn > 0 ? 30000 : 10000) : false),
   });
 
   const kind = SOFTWARE_INFO[server.software]?.kind === "mods" ? "mod" : "plugin";
@@ -39,10 +40,15 @@ export function MapTab({ server }: { server: Server }) {
       const versions = await api.get<MarketVersion[]>(`${base}/marketplace/versions?kind=${kind}&source=modrinth&projectId=${BLUEMAP_PROJECT}&compatible=1`);
       const version = versions.find((v) => v.compatible && !v.externalUrl);
       if (!version) throw new Error(`BlueMap has no release for ${SOFTWARE_INFO[server.software]?.label ?? server.software} ${server.version} yet.`);
-      return api.post<{ installed: string[] }>(`${base}/addons`, { kind, source: "modrinth", projectId: BLUEMAP_PROJECT, versionId: version.id, title: "BlueMap", force: false });
+      const res = await api.post<{ installed: string[] }>(`${base}/addons`, { kind, source: "modrinth", projectId: BLUEMAP_PROJECT, versionId: version.id, title: "BlueMap", force: false });
+      // A BlueMap file that was uploaded by hand is not replaced by the install, and two copies stop the server from loading either.
+      const files = await api.get<InstalledAddon[]>(`${base}/addons?kind=${kind}`);
+      for (const old of files)
+        if (/bluemap/i.test(old.file) && !res.installed.includes(old.file)) await api.delete(`${base}/addons?kind=${kind}&file=${encodeURIComponent(old.file)}`);
+      return res;
     },
     onSuccess: (res) => {
-      toast.success(`Installed ${res.installed.join(", ")}`);
+      toast.success(status.data?.ready ? `Installed ${res.installed.join(", ")}. Restart the server to load it.` : `Installed ${res.installed.join(", ")}`);
       refresh();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -79,7 +85,30 @@ export function MapTab({ server }: { server: Server }) {
       </Section>
     );
 
-  if (st.ready) return <MapViewer server={server} status={st} />;
+  if (st.ready)
+    return (
+      <MapViewer
+        server={server}
+        status={st}
+        notice={
+          st.playersLost ? (
+            <div role="alert" className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm">
+              <p className="font-medium">Players can't be shown on this map</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                BlueMap sees who is online but can't tell which world they are in, so it lists them without drawing them. That happens when the installed BlueMap wasn't made for{" "}
+                {SOFTWARE_INFO[server.software]?.label ?? server.software} {server.version}.{" "}
+                {canInstall ? "Reinstall the matching release, then restart the server." : `Ask someone who may manage ${kind === "mod" ? "mods" : "plugins"} to reinstall BlueMap for this version.`}
+              </p>
+              {canInstall ? (
+                <Button className="mt-2.5" size="sm" disabled={install.isPending} onClick={() => install.mutate()}>
+                  {install.isPending ? <Loader2 className="animate-spin" /> : <Download />} Reinstall BlueMap
+                </Button>
+              ) : null}
+            </div>
+          ) : null
+        }
+      />
+    );
 
   if (st.installed && st.accepted && LIVE) return (
     <Section title="Live map">
@@ -185,7 +214,7 @@ export function mapAddress(url: string, view: MapStatus["view"]): string {
   return `${url}#${encodeURIComponent(view.map)}:${view.x}:0:${view.z}:${view.distance}:0:0:0:0:perspective`;
 }
 
-function MapViewer({ server, status }: { server: Server; status: MapStatus }) {
+function MapViewer({ server, status, notice }: { server: Server; status: MapStatus; notice?: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null);
   const qc = useQueryClient();
   const hasTerrain = status.drawn > 0;
@@ -226,6 +255,7 @@ function MapViewer({ server, status }: { server: Server; status: MapStatus }) {
         </>
       }
     >
+      {notice}
       {!hasTerrain ? (
         <div role="status" className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm">
           <p className="font-medium">Nothing has been drawn yet, so the map is black</p>

@@ -302,4 +302,6 @@ export interface MapStatus {
   drawn: number;
   /** The active world's map and camera; absent until BlueMap registers that world. */
   view?: { map: string; x: number; z: number; distance: number };
+  /** Players are online, but BlueMap places them in none of its maps, so the viewer can't draw them. */
+  playersLost?: boolean;
 }
