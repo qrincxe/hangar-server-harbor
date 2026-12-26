@@ -21,7 +21,8 @@ export function MapTab({ server }: { server: Server }) {
     queryKey: ["map-status", server.id],
     queryFn: () => api.get<MapStatus>(`${base}/map/status`),
     // While BlueMap is drawing its first map, keep checking until it is there.
-    refetchInterval: (q) => (q.state.data?.installed && q.state.data.accepted && !q.state.data.ready ? 10000 : false),
+    // The same goes for a map that exists but has no terrain on it yet.
+    refetchInterval: (q) => (q.state.data?.installed && q.state.data.accepted && !(q.state.data.ready && q.state.data.drawn > 0) ? 10000 : false),
   });
 
   const kind = SOFTWARE_INFO[server.software]?.kind === "mods" ? "mod" : "plugin";
@@ -78,7 +79,7 @@ export function MapTab({ server }: { server: Server }) {
       </Section>
     );
 
-  if (st.ready) return <MapViewer server={server} />;
+  if (st.ready) return <MapViewer server={server} status={st} />;
 
   return (
     <Section
@@ -158,12 +159,24 @@ function Step({ number, title, body, done, current, action }: { number: number; 
   );
 }
 
-function MapViewer({ server }: { server: Server }) {
+/**
+ * BlueMap opens at 0,0 from high up, which on a young world is usually empty black space.
+ * Its page address can carry a camera position, so the viewer starts over drawn terrain instead.
+ */
+export function mapAddress(url: string, view: MapStatus["view"]): string {
+  if (!view) return url;
+  return `${url}#${encodeURIComponent(view.map)}:${view.x}:0:${view.z}:${view.distance}:0:0:0:0:perspective`;
+}
+
+function MapViewer({ server, status }: { server: Server; status: MapStatus }) {
   const frame = useRef<HTMLDivElement>(null);
+  const hasTerrain = status.drawn > 0;
+  const view = status.view;
   // The map opens through a short-lived private link, so each visit asks for a fresh one.
   const session = useQuery({
-    queryKey: ["map-session", server.id],
-    queryFn: () => api.post<{ url: string }>(`/servers/${server.id}/map/session`),
+    // Keyed on whether terrain exists, so the map reopens over it once the first pieces are drawn.
+    queryKey: ["map-session", server.id, hasTerrain],
+    queryFn: async () => ({ url: mapAddress((await api.post<{ url: string }>(`/servers/${server.id}/map/session`)).url, view) }),
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
     refetchOnWindowFocus: false,
@@ -173,7 +186,7 @@ function MapViewer({ server }: { server: Server }) {
   return (
     <Section
       title="Live map"
-      description="Drag to move, scroll to zoom, right-drag to rotate. BlueMap keeps the map up to date while the server runs."
+      description="Drag to move, scroll to zoom, right-drag to rotate. BlueMap keeps the map up to date while the server runs. Black areas are parts of the world nobody has visited yet."
       actions={
         <>
           <Button variant="outline" size="sm" disabled={session.isFetching} onClick={() => void session.refetch()}>
@@ -192,6 +205,15 @@ function MapViewer({ server }: { server: Server }) {
         </>
       }
     >
+      {!hasTerrain ? (
+        <div role="status" className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm">
+          <p className="font-medium">Nothing has been drawn yet, so the map is black</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            BlueMap only draws parts of the world that already exist, and a new world has almost none until someone plays on it. Join the server and walk around: the places you visit appear here
+            within a minute or two, and this page moves the map to them by itself.
+          </p>
+        </div>
+      ) : null}
       {session.isPending ? (
         <LoadingBlock label="Opening the map…" />
       ) : session.isError ? (

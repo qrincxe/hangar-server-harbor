@@ -333,3 +333,33 @@ func TestMapSetupAndFiles(t *testing.T) {
 		t.Fatal("vanilla cannot run BlueMap")
 	}
 }
+
+func TestMapOpensOverDrawnTerrain(t *testing.T) {
+	a, _ := worldAgent(t, "paper", "1.21.4")
+	web := filepath.Join(a.dataDir(testID), mapWebRoot)
+	write := func(rel, body string) {
+		p := filepath.Join(web, rel)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte(body), 0o644)
+	}
+	write("index.html", "<html><head></head></html>")
+	write("settings.json", `{"maps":["world","../evil","world_nether"]}`)
+	write("maps/world/settings.json", `{"startPos":[0,0],"hires":{"tileSize":[32,32],"translate":[2,2]}}`)
+	st, err := a.mapStatus(testID)
+	if err != nil || !st.Ready || st.Drawn != 0 || st.View != nil {
+		t.Fatalf("a map without terrain must say so: %+v %v", st, err)
+	}
+	// A new world whose spawn is far from 0,0: only a small patch there has been drawn.
+	for _, tile := range []string{"x10/z-20", "x10/z-19", "x11/z-20", "x11/z-19"} {
+		write("maps/world/tiles/0/"+tile+".prbm.gz", "tile")
+	}
+	write("maps/world/tiles/0/x10/notes.txt", "ignored")
+	st, _ = a.mapStatus(testID)
+	if st.Drawn != 4 || st.View == nil {
+		t.Fatalf("drawn terrain not found: %+v", st)
+	}
+	// The four tiles span blocks 322..386 and -638..-574, so their middle is 354,-606.
+	if v := *st.View; v.Map != "world" || v.X != 354 || v.Z != -606 || v.Distance != 250 {
+		t.Fatalf("the map must open over the drawn patch, got %+v", v)
+	}
+}

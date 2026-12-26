@@ -37,9 +37,10 @@ self-hosted build is simulated: unbuilt features are simply absent from the UI.
 
 ## Not verified in the build environment
 
-World management and the BlueMap live map are covered by unit tests only: creating and
-regenerating worlds on a real server, and BlueMap drawing and serving a real map, have not
-been run yet.
+World management is covered by unit tests only: creating and regenerating worlds on a real
+server has not been tried. The BlueMap viewer was checked against a real Paper 1.21.4 server
+with BlueMap 5.14, served through the panel's sandboxed map link, but not on a VPS install
+behind Caddy and Docker.
 
 The panel and agent were compiled, unit-tested and exercised end to end against a real
 PostgreSQL database (setup, sign-in, permissions, files, plugin search and install from

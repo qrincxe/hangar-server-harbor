@@ -1,12 +1,14 @@
 package agent
 
 import (
+	"encoding/json"
 	"mime"
 	"net/http"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -29,6 +31,7 @@ var (
 	acceptLine = regexp.MustCompile(`(?m)^(\s*accept-download\s*[:=]\s*)\S+`)
 	acceptedOn = regexp.MustCompile(`(?m)^\s*accept-download\s*[:=]\s*true\b`)
 	mapTile    = regexp.MustCompile(`^maps/[^/]+/tiles/`)
+	mapName    = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*$`)
 )
 
 type mapStatus struct {
@@ -36,6 +39,124 @@ type mapStatus struct {
 	Installed bool `json:"installed"`
 	Accepted  bool `json:"accepted"`
 	Ready     bool `json:"ready"`
+	// Drawn counts the detailed map pieces BlueMap has drawn for the world in use, and View is
+	// where the viewer should open so that it shows them. BlueMap only draws terrain that has
+	// been generated, and on its own it opens at 0,0 from high up, which for a new world is
+	// often nothing but black.
+	Drawn int      `json:"drawn"`
+	View  *mapView `json:"view,omitempty"`
+}
+
+type mapView struct {
+	Map      string `json:"map"`
+	X        int    `json:"x"`
+	Z        int    `json:"z"`
+	Distance int    `json:"distance"`
+}
+
+// mapTileLimit bounds how many drawn pieces are looked at, so a huge map stays cheap to check.
+const mapTileLimit = 20000
+
+// mapFocus finds the drawn terrain of the world in use: how much there is, and where to look.
+func (a *Agent) mapFocus(id string) (int, *mapView) {
+	readJSON := func(rel string, into any) bool {
+		p, err := a.resolve(id, mapWebRoot+"/"+rel)
+		if err != nil {
+			return false
+		}
+		raw, err := os.ReadFile(p)
+		return err == nil && json.Unmarshal(raw, into) == nil
+	}
+	var root struct {
+		Maps []string `json:"maps"`
+	}
+	if !readJSON("settings.json", &root) {
+		return 0, nil
+	}
+	active, _ := a.activeWorld(id)
+	chosen := ""
+	for _, m := range root.Maps {
+		if !mapName.MatchString(m) {
+			continue
+		}
+		if chosen == "" || m == active {
+			chosen = m
+		}
+	}
+	if chosen == "" {
+		return 0, nil
+	}
+	var settings struct {
+		StartPos []float64 `json:"startPos"`
+		Hires    struct {
+			TileSize  []float64 `json:"tileSize"`
+			Translate []float64 `json:"translate"`
+		} `json:"hires"`
+	}
+	_ = readJSON("maps/"+chosen+"/settings.json", &settings)
+	at := func(list []float64, i int, fallback float64) float64 {
+		if i < len(list) {
+			return list[i]
+		}
+		return fallback
+	}
+	sizeX, sizeZ := at(settings.Hires.TileSize, 0, 32), at(settings.Hires.TileSize, 1, 32)
+	if sizeX <= 0 || sizeZ <= 0 {
+		sizeX, sizeZ = 32, 32
+	}
+	offX, offZ := at(settings.Hires.Translate, 0, 0), at(settings.Hires.Translate, 1, 0)
+	startX, startZ := at(settings.StartPos, 0, 0), at(settings.StartPos, 1, 0)
+
+	tiles, err := a.resolve(id, mapWebRoot+"/maps/"+chosen+"/tiles/0")
+	if err != nil {
+		return 0, nil
+	}
+	count, complete := 0, true
+	var bestX, bestZ, bestDist, minX, maxX, minZ, maxZ float64
+	columns, _ := os.ReadDir(tiles)
+scan:
+	for _, col := range columns {
+		tx, err := strconv.Atoi(strings.TrimPrefix(col.Name(), "x"))
+		if err != nil || !col.IsDir() || !strings.HasPrefix(col.Name(), "x") {
+			continue
+		}
+		files, _ := os.ReadDir(filepath.Join(tiles, col.Name()))
+		for _, f := range files {
+			name, _, _ := strings.Cut(f.Name(), ".")
+			tz, err := strconv.Atoi(strings.TrimPrefix(name, "z"))
+			if err != nil || f.IsDir() || !strings.HasPrefix(name, "z") {
+				continue
+			}
+			if count >= mapTileLimit {
+				complete = false
+				break scan
+			}
+			x := (float64(tx)+0.5)*sizeX + offX
+			z := (float64(tz)+0.5)*sizeZ + offZ
+			dist := (x-startX)*(x-startX) + (z-startZ)*(z-startZ)
+			if count == 0 {
+				bestX, bestZ, bestDist, minX, maxX, minZ, maxZ = x, z, dist, x, x, z, z
+			}
+			if dist < bestDist {
+				bestX, bestZ, bestDist = x, z, dist
+			}
+			minX, maxX, minZ, maxZ = min(minX, x), max(maxX, x), min(minZ, z), max(maxZ, z)
+			count++
+		}
+	}
+	if count == 0 {
+		return 0, nil
+	}
+	// Close enough to see a small drawn patch, far enough to take in a larger one.
+	// A small map is shown whole; a large one opens at its drawn piece nearest the start point.
+	distance := 1500.0
+	if complete {
+		distance = max(250, 1.5*(max(maxX-minX, maxZ-minZ)+sizeX))
+	}
+	if distance < 1500 {
+		bestX, bestZ = (minX+maxX)/2, (minZ+maxZ)/2
+	}
+	return count, &mapView{Map: chosen, X: int(bestX), Z: int(bestZ), Distance: int(min(distance, 1500))}
 }
 
 func (a *Agent) mapStatus(id string) (*mapStatus, error) {
@@ -69,6 +190,9 @@ func (a *Agent) mapStatus(id string) (*mapStatus, error) {
 			}
 			st.Ready = ierr == nil
 		}
+	}
+	if st.Ready {
+		st.Drawn, st.View = a.mapFocus(id)
 	}
 	return st, nil
 }

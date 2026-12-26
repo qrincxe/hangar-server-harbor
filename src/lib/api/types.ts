@@ -296,4 +296,8 @@ export interface MapStatus {
   installed: boolean;
   accepted: boolean;
   ready: boolean;
+  /** How many detailed map pieces BlueMap has drawn for the world in use (0 = nothing yet). */
+  drawn: number;
+  /** Where the viewer should open so it shows drawn terrain; absent while nothing is drawn. */
+  view?: { map: string; x: number; z: number; distance: number };
 }
