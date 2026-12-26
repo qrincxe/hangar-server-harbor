@@ -62,7 +62,7 @@ export function OverviewTab({ server }: { server: Server }) {
               confirmLabel="Force stop"
               onConfirm={() => power.mutate({ id: server.id, action: "kill" })}
               trigger={
-                <Button tip="Kill the server without saving" variant="outline" size="sm" disabled={server.status === "stopped" || server.status === "installing"}>
+                <Button tip="Kill the server without saving" variant="power-kill" size="sm" disabled={server.status === "stopped" || server.status === "installing"}>
                   <Zap /> Force stop
                 </Button>
               }

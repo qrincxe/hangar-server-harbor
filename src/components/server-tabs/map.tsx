@@ -125,7 +125,7 @@ export function MapTab({ server }: { server: Server }) {
           body="BlueMap starts drawing as soon as the server loads it. A new world shows up within a few minutes; a large one can take much longer. This page opens the map by itself once it is there."
           action={
             server.permissions.includes("power") ? (
-              <Button size="sm" disabled={power.isPending || server.status === "starting" || server.status === "installing"} onClick={() => power.mutate()}>
+              <Button variant={running ? "power-restart" : "power-start"} size="sm" disabled={power.isPending || server.status === "starting" || server.status === "installing"} onClick={() => power.mutate()}>
                 {power.isPending ? <Loader2 className="animate-spin" /> : running ? <RefreshCw /> : <Play />} {running ? "Restart server" : "Start server"}
               </Button>
             ) : null

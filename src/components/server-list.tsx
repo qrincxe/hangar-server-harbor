@@ -32,11 +32,11 @@ export function PowerButtons({ server, size = "icon-sm" }: { server: Server; siz
       <div className="flex items-center gap-1">
         {items.map((item) =>
           size === "sm" ? (
-            <Button key={item.action} variant="outline" size="sm" disabled={busy || item.disabled} onClick={() => power.mutate({ id: server.id, action: item.action })}>
+            <Button key={item.action} variant={`power-${item.action}`} size="sm" disabled={busy || item.disabled} onClick={() => power.mutate({ id: server.id, action: item.action })}>
               <item.icon /> {item.label}
             </Button>
           ) : (
-                <Button key={item.action} tip={item.label} variant="ghost" size="icon-sm" aria-label={`${item.label} ${server.name}`} disabled={busy || item.disabled} onClick={() => power.mutate({ id: server.id, action: item.action })}>
+                <Button key={item.action} tip={item.label} variant={`power-${item.action}`} size="icon-sm" aria-label={`${item.label} ${server.name}`} disabled={busy || item.disabled} onClick={() => power.mutate({ id: server.id, action: item.action })}>
                   <item.icon />
                 </Button>
           ),

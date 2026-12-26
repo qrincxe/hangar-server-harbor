@@ -12,6 +12,10 @@ const buttonVariants = cva(
       variant: {
         default: "btn-gloss text-primary-foreground hover:brightness-110",
         destructive: "bg-destructive text-destructive-foreground gloss-edge hover:bg-destructive/90",
+        "power-start": "power-control [--power-tone:var(--primary)]",
+        "power-restart": "power-control [--power-tone:var(--info)]",
+        "power-stop": "power-control [--power-tone:var(--warning)]",
+        "power-kill": "power-control [--power-tone:var(--destructive)]",
         outline:
           "border border-input bg-surface gloss-edge backdrop-blur-md hover:border-foreground/20 hover:bg-accent hover:text-accent-foreground",
         secondary: "bg-secondary text-secondary-foreground gloss-edge hover:bg-accent",
