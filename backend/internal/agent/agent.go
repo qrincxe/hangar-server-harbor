@@ -31,6 +31,9 @@ type Agent struct {
 	dirty    map[string]bool
 	disk     map[string]diskCache
 	host     hostMetrics
+
+	// runningCheck replaces the Docker lookup in tests.
+	runningCheck func(id string) (bool, error)
 }
 
 func New(root, token, dockerSocket string) (*Agent, error) {
@@ -105,6 +108,14 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("POST "+s+"/addons", a.handleAddonsInstall)
 	mux.HandleFunc("POST "+s+"/addons/upload", a.handleAddonUpload)
 	mux.HandleFunc("DELETE "+s+"/addons", a.handleAddonsRemove)
+	mux.HandleFunc("GET "+s+"/worlds", a.handleWorldsList)
+	mux.HandleFunc("POST "+s+"/worlds", a.handleWorldCreate)
+	mux.HandleFunc("POST "+s+"/worlds/activate", a.handleWorldActivate)
+	mux.HandleFunc("POST "+s+"/worlds/regenerate", a.handleWorldRegenerate)
+	mux.HandleFunc("DELETE "+s+"/worlds", a.handleWorldDelete)
+	mux.HandleFunc("GET "+s+"/map/status", a.handleMapStatus)
+	mux.HandleFunc("POST "+s+"/map/accept", a.handleMapAccept)
+	mux.HandleFunc("GET "+s+"/map/files/{path...}", a.handleMapFile)
 	mux.HandleFunc("GET "+s+"/backups", a.handleBackupList)
 	mux.HandleFunc("POST "+s+"/backups", a.handleBackupCreate)
 	mux.HandleFunc("DELETE "+s+"/backups", a.handleBackupDelete)

@@ -1,0 +1,335 @@
+package agent
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/binary"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const testID = "a1b2c3d4"
+
+// levelDat builds a tiny level.dat holding Data.WorldGenSettings.seed, with decoys around it.
+func levelDat(t *testing.T, seed int64) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	name := func(tag byte, n string) {
+		b.WriteByte(tag)
+		_ = binary.Write(&b, binary.BigEndian, uint16(len(n)))
+		b.WriteString(n)
+	}
+	name(10, "")
+	name(10, "Data")
+	name(8, "LevelName")
+	_ = binary.Write(&b, binary.BigEndian, uint16(5))
+	b.WriteString("world")
+	name(9, "Decoys") // a list of compounds that also contain a "seed"
+	b.WriteByte(10)
+	_ = binary.Write(&b, binary.BigEndian, int32(1))
+	name(4, "seed")
+	_ = binary.Write(&b, binary.BigEndian, int64(111))
+	b.WriteByte(0)
+	name(12, "Longs")
+	_ = binary.Write(&b, binary.BigEndian, int32(2))
+	_ = binary.Write(&b, binary.BigEndian, [2]int64{1, 2})
+	name(10, "WorldGenSettings")
+	name(1, "bonus_chest")
+	b.WriteByte(0)
+	name(4, "seed")
+	_ = binary.Write(&b, binary.BigEndian, seed)
+	b.WriteByte(0)
+	b.WriteByte(0)
+	b.WriteByte(0)
+	var out bytes.Buffer
+	gz := gzip.NewWriter(&out)
+	_, _ = gz.Write(b.Bytes())
+	_ = gz.Close()
+	return out.Bytes()
+}
+
+func worldAgent(t *testing.T, software, version string) (*Agent, *bool) {
+	t.Helper()
+	a, err := New(t.TempDir(), "test-agent-token", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	running := false
+	a.runningCheck = func(string) (bool, error) { return running, nil }
+	if err := os.MkdirAll(a.dataDir(testID), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	spec, _ := json.Marshal(Spec{ID: testID, Software: software, Version: version, Java: "21", Port: 25565, RamMB: 2048, CPULimit: 100})
+	if err := os.WriteFile(a.metaPath(testID, "spec"), spec, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return a, &running
+}
+
+func makeWorld(t *testing.T, a *Agent, name string, seed int64) {
+	t.Helper()
+	dir := filepath.Join(a.dataDir(testID), name)
+	if err := os.MkdirAll(filepath.Join(dir, "region"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "level.dat"), levelDat(t, seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "region", "r.0.0.mca"), make([]byte, 4096), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type worldsReply struct {
+	Active string      `json:"active"`
+	Worlds []worldInfo `json:"worlds"`
+	Error  string      `json:"error"`
+}
+
+func call(t *testing.T, a *Agent, method, path, body string) (int, worldsReply) {
+	t.Helper()
+	req := httptest.NewRequest(method, "/v1/servers/"+testID+path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer test-agent-token")
+	w := httptest.NewRecorder()
+	a.Handler().ServeHTTP(w, req)
+	var out worldsReply
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	return w.Code, out
+}
+
+func find(t *testing.T, list []worldInfo, name string) worldInfo {
+	t.Helper()
+	for _, w := range list {
+		if w.Name == name {
+			return w
+		}
+	}
+	t.Fatalf("world %q is not listed", name)
+	return worldInfo{}
+}
+
+func TestWorldsListReadsSeedAndGroupsDimensions(t *testing.T) {
+	a, _ := worldAgent(t, "paper", "1.21.4")
+	makeWorld(t, a, "world", -4172144997902289642)
+	makeWorld(t, a, "world_nether", 1)
+	makeWorld(t, a, "world_the_end", 1)
+	makeWorld(t, a, "creative", 42)
+	_ = os.MkdirAll(filepath.Join(a.dataDir(testID), "plugins"), 0o755)
+
+	code, out := call(t, a, "GET", "/worlds", "")
+	if code != 200 || out.Active != "world" || len(out.Worlds) != 2 {
+		t.Fatalf("got %d %+v", code, out)
+	}
+	main := find(t, out.Worlds, "world")
+	if !main.Active || !main.Generated || main.Seed == nil || *main.Seed != "-4172144997902289642" {
+		t.Fatalf("main world wrong: %+v", main)
+	}
+	if strings.Join(main.Dimensions, ",") != "overworld,nether,end" || main.Size < 3*4096 {
+		t.Fatalf("dimensions or size wrong: %+v", main)
+	}
+	if other := find(t, out.Worlds, "creative"); other.Active || *other.Seed != "42" {
+		t.Fatalf("second world wrong: %+v", other)
+	}
+}
+
+func TestWorldCreateUsesSeedOnNextStart(t *testing.T) {
+	a, running := worldAgent(t, "paper", "1.21.4")
+	makeWorld(t, a, "world", 7)
+
+	*running = true
+	if code, out := call(t, a, "POST", "/worlds", `{"name":"skyblock","seed":"12345","levelType":"flat","activate":true}`); code != 409 {
+		t.Fatalf("switching while running must be refused, got %d %+v", code, out)
+	}
+	*running = false
+	code, out := call(t, a, "POST", "/worlds", `{"name":"skyblock","seed":"12345","levelType":"flat","structures":false,"activate":true}`)
+	if code != 200 || out.Active != "skyblock" {
+		t.Fatalf("got %d %+v", code, out)
+	}
+	created := find(t, out.Worlds, "skyblock")
+	if created.Generated || *created.Seed != "12345" || *created.LevelType != "flat" {
+		t.Fatalf("planned world wrong: %+v", created)
+	}
+	props, _ := readProperties(a.propsPath(testID))
+	if props["level-name"] != "skyblock" || props["level-seed"] != "12345" || props["level-type"] != "minecraft:flat" || props["generate-structures"] != "false" {
+		t.Fatalf("server.properties wrong: %v", props)
+	}
+	if _, err := os.Stat(filepath.Join(a.dataDir(testID), "world", "level.dat")); err != nil {
+		t.Fatal("the previous world must stay on disk")
+	}
+
+	// A blank seed gets a random one, so it can still be shown and reused.
+	code, out = call(t, a, "POST", "/worlds", `{"name":"lucky"}`)
+	if code != 200 || out.Active != "skyblock" {
+		t.Fatalf("got %d %+v", code, out)
+	}
+	if seed := find(t, out.Worlds, "lucky").Seed; seed == nil || *seed == "" {
+		t.Fatal("a random seed should have been chosen")
+	}
+
+	for _, body := range []string{`{"name":"../etc"}`, `{"name":"world"}`, `{"name":"WORLD"}`, `{"name":"a_nether"}`, `{"name":"ok","levelType":"moon"}`, `{"name":"ok","seed":"a\nb"}`, `{"name":"Lucky"}`} {
+		if code, _ := call(t, a, "POST", "/worlds", body); code != 400 && code != 409 {
+			t.Fatalf("%s should be rejected, got %d", body, code)
+		}
+	}
+}
+
+func TestLevelTypeMatchesMinecraftVersion(t *testing.T) {
+	for version, want := range map[string]string{"1.16.5": "largeBiomes", "1.18.2": "largeBiomes", "1.19": "minecraft:large_biomes", "1.21.4": "minecraft:large_biomes", "26.1": "minecraft:large_biomes"} {
+		if got := levelTypeValue(version, "large_biomes"); got != want {
+			t.Fatalf("%s: got %s, want %s", version, got, want)
+		}
+	}
+}
+
+func TestWorldSwitchRegenerateDelete(t *testing.T) {
+	a, running := worldAgent(t, "paper", "1.21.4")
+	makeWorld(t, a, "world", 7)
+	makeWorld(t, a, "world_nether", 7)
+	makeWorld(t, a, "creative", 42)
+	tiles := filepath.Join(a.dataDir(testID), mapWebRoot, "maps", "world", "tiles")
+	_ = os.MkdirAll(tiles, 0o755)
+
+	if code, _ := call(t, a, "DELETE", "/worlds?name=world", ""); code != 409 {
+		t.Fatalf("the world in use must not be deletable, got %d", code)
+	}
+	*running = true
+	for _, req := range [][3]string{{"POST", "/worlds/activate", `{"name":"creative"}`}, {"POST", "/worlds/regenerate", `{"name":"world","seed":"9"}`}, {"DELETE", "/worlds?name=creative", ""}} {
+		if code, _ := call(t, a, req[0], req[1], req[2]); code != 409 {
+			t.Fatalf("%s %s must need a stopped server, got %d", req[0], req[1], code)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(a.dataDir(testID), "world", "level.dat")); err != nil {
+		t.Fatal("a refused request must not touch the world")
+	}
+	*running = false
+
+	code, out := call(t, a, "POST", "/worlds/regenerate", `{"name":"world","seed":"99887766","backup":true}`)
+	if code != 200 {
+		t.Fatalf("regenerate got %d %+v", code, out)
+	}
+	regenerated := find(t, out.Worlds, "world")
+	if regenerated.Generated || *regenerated.Seed != "99887766" || !regenerated.Active {
+		t.Fatalf("regenerated world wrong: %+v", regenerated)
+	}
+	for _, gone := range []string{"world", "world_nether", filepath.Join(mapWebRoot, "maps")} {
+		if _, err := os.Stat(filepath.Join(a.dataDir(testID), gone)); !os.IsNotExist(err) {
+			t.Fatalf("%s should have been removed", gone)
+		}
+	}
+	if len(a.listBackups(testID)) != 1 {
+		t.Fatal("a backup should have been made first")
+	}
+	if props, _ := readProperties(a.propsPath(testID)); props["level-seed"] != "99887766" || props["level-name"] != "world" {
+		t.Fatalf("server.properties wrong: %v", props)
+	}
+
+	if code, out = call(t, a, "POST", "/worlds/activate", `{"name":"creative"}`); code != 200 || out.Active != "creative" {
+		t.Fatalf("switch got %d %+v", code, out)
+	}
+	if props, _ := readProperties(a.propsPath(testID)); props["level-seed"] != "99887766" {
+		t.Fatal("switching to an existing world must not rewrite generation settings")
+	}
+	if code, out = call(t, a, "DELETE", "/worlds?name=world", ""); code != 200 || len(out.Worlds) != 1 {
+		t.Fatalf("delete got %d %+v", code, out)
+	}
+	if code, _ = call(t, a, "POST", "/worlds/activate", `{"name":"plugins"}`); code != 404 {
+		t.Fatalf("only real worlds can be selected, got %d", code)
+	}
+}
+
+func TestWorldDeleteLeavesSymlinksAlone(t *testing.T) {
+	a, _ := worldAgent(t, "paper", "1.21.4")
+	makeWorld(t, a, "world", 7)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "level.dat"), levelDat(t, 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(a.dataDir(testID), "linked")); err != nil {
+		t.Skip("symlinks unavailable")
+	}
+	if code, _ := call(t, a, "DELETE", "/worlds?name=linked", ""); code != 404 {
+		t.Fatalf("a symlink is not a world, got %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "level.dat")); err != nil {
+		t.Fatal("files outside the server folder were touched")
+	}
+}
+
+func TestMapSetupAndFiles(t *testing.T) {
+	a, _ := worldAgent(t, "paper", "1.21.4")
+	get := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/v1/servers/"+testID+path, nil)
+		req.Header.Set("Authorization", "Bearer test-agent-token")
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, req)
+		return w
+	}
+	status := func(method, path string) mapStatus {
+		req := httptest.NewRequest(method, "/v1/servers/"+testID+path, strings.NewReader("{}"))
+		req.Header.Set("Authorization", "Bearer test-agent-token")
+		w := httptest.NewRecorder()
+		a.Handler().ServeHTTP(w, req)
+		var st mapStatus
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil {
+			t.Fatalf("%s %s got %d %s", method, path, w.Code, w.Body)
+		}
+		return st
+	}
+	if st := status("GET", "/map/status"); !st.Supported || st.Installed || st.Accepted || st.Ready {
+		t.Fatalf("fresh server: %+v", st)
+	}
+	data := a.dataDir(testID)
+	_ = os.MkdirAll(filepath.Join(data, "plugins", "BlueMap"), 0o755)
+	_ = os.WriteFile(filepath.Join(data, "plugins", "bluemap-5.31-paper.jar"), []byte("jar"), 0o644)
+	conf := filepath.Join(data, "plugins", "BlueMap", "core.conf")
+	_ = os.WriteFile(conf, []byte("# comment\naccept-download: false\nmetrics: true\n"), 0o644)
+	if st := status("GET", "/map/status"); !st.Installed || st.Accepted {
+		t.Fatalf("installed, not accepted: %+v", st)
+	}
+	if st := status("POST", "/map/accept"); !st.Accepted {
+		t.Fatalf("after accepting: %+v", st)
+	}
+	if raw, _ := os.ReadFile(conf); string(raw) != "# comment\naccept-download: true\nmetrics: true\n" {
+		t.Fatalf("config rewritten wrongly: %q", raw)
+	}
+	_ = os.Remove(conf)
+	if st := status("POST", "/map/accept"); !st.Accepted {
+		t.Fatal("accepting must work before BlueMap has written its config")
+	}
+
+	web := filepath.Join(data, mapWebRoot)
+	_ = os.MkdirAll(filepath.Join(web, "maps", "world", "tiles", "0"), 0o755)
+	_ = os.WriteFile(filepath.Join(web, "index.html"), []byte("<html><head></head></html>"), 0o644)
+	_ = os.WriteFile(filepath.Join(web, "settings.json"), []byte(`{"maps":["world"]}`), 0o644)
+	_ = os.WriteFile(filepath.Join(web, "sql.php"), []byte("<?php"), 0o644)
+	_ = os.WriteFile(filepath.Join(web, "maps", "world", "textures.json.gz"), []byte("gzipped"), 0o644)
+	_ = os.WriteFile(filepath.Join(data, "server.properties"), []byte("rcon.password=secret\n"), 0o644)
+	if st := status("GET", "/map/status"); !st.Ready {
+		t.Fatalf("drawn map not detected: %+v", st)
+	}
+	if w := get("/map/files/"); w.Code != 200 || !strings.Contains(w.Body.String(), "<head>") || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("index: %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if w := get("/map/files/maps/world/textures.json"); w.Code != 200 || w.Header().Get("Content-Encoding") != "gzip" || w.Body.String() != "gzipped" {
+		t.Fatalf("gzipped file: %d %v", w.Code, w.Header())
+	}
+	if w := get("/map/files/maps/world/tiles/0/x1/z2.prbm"); w.Code != http.StatusNoContent {
+		t.Fatalf("a missing tile must be empty, got %d", w.Code)
+	}
+	for _, p := range []string{"/map/files/nope.json", "/map/files/sql.php", "/map/files/..%2f..%2fserver.properties", "/map/files/%2e%2e/%2e%2e/server.properties"} {
+		if w := get(p); w.Code == 200 || strings.Contains(w.Body.String(), "secret") {
+			t.Fatalf("%s must not be served, got %d", p, w.Code)
+		}
+	}
+
+	vanilla, _ := worldAgent(t, "vanilla", "1.21.4")
+	a = vanilla
+	if st := status("GET", "/map/status"); st.Supported {
+		t.Fatal("vanilla cannot run BlueMap")
+	}
+}

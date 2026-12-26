@@ -18,9 +18,15 @@
 	}
 
 	header {
-		X-Frame-Options DENY
 		X-Content-Type-Options nosniff
-		Referrer-Policy same-origin
 		-Server
+	}
+
+	# The live map is shown inside the panel. The panel service sandboxes those responses and
+	# only lets this same site frame them, so they are the one exception to "never framed".
+	@notmap not path /api/v1/map/*
+	header @notmap {
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
 	}
 }

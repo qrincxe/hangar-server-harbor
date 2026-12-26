@@ -29,7 +29,7 @@ type User struct {
 	Access    []ServerAccess `json:"access"`
 }
 
-var allPermissions = []string{"console", "power", "files", "plugins", "mods", "players", "backups", "schedules", "settings"}
+var allPermissions = []string{"console", "power", "files", "plugins", "mods", "players", "worlds", "backups", "schedules", "settings"}
 
 const sessionCookie = "mp_session"
 const sessionLife = 30 * 24 * time.Hour

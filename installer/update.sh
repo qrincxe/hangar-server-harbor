@@ -27,6 +27,8 @@ fi
 
 info "Rebuilding and restarting..."
 compose up -d --build --remove-orphans
+# The web address rules are a mounted file, so the running proxy has to be told to re-read them.
+compose exec -T proxy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || compose restart proxy >/dev/null 2>&1 || true
 if wait_healthy; then
   info "MinePanel is up to date."
 else
