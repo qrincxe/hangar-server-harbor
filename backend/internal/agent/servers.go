@@ -309,6 +309,8 @@ func (a *Agent) Power(id, action string) error {
 	missing := isNotFound(inspectErr)
 	switch action {
 	case "start", "restart":
+		// BlueMap only reads its map list while starting.
+		a.ensureWorldMaps(id)
 		if missing || dirty || (inst != nil && inst.failed) {
 			if !missing && action == "restart" {
 				_ = a.docker.Action(ctx, name, "stop")

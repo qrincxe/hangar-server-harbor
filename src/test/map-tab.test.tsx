@@ -95,4 +95,12 @@ describe("Map tab", () => {
     expect(await screen.findByText("Waiting for the map of newworld")).toBeVisible();
     expect(screen.queryByTitle("Live map of Survival")).toBeNull();
   });
+
+  it("offers a restart while a running server has no map for the selected world yet", async () => {
+    vi.mocked(api.post).mockResolvedValue({} as never);
+    mount(server({ status: "running" }), { supported: true, installed: true, accepted: true, ready: false, drawn: 0, activeWorld: "survival" });
+    expect(await screen.findByText("Waiting for the map of survival")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Restart server" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/servers/s1/power", { action: "restart" }));
+  });
 });

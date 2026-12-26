@@ -442,3 +442,70 @@ func TestMapMatchesCustomIDToActiveOverworld(t *testing.T) {
 		})
 	}
 }
+
+func TestWorldInUseGetsItsOwnMaps(t *testing.T) {
+	for _, tc := range []struct{ software, netherWorld string }{{"paper", "survival_nether"}, {"fabric", "survival"}} {
+		t.Run(tc.software, func(t *testing.T) {
+			a, _ := worldAgent(t, tc.software, "1.21.4")
+			data := a.dataDir(testID)
+			write := func(rel, body string) {
+				t.Helper()
+				p := filepath.Join(data, rel)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_, config := mapLayout(tc.software)
+			maps := filepath.ToSlash(filepath.Join(filepath.Dir(config), "maps"))
+			read := func(name string) string {
+				raw, _ := os.ReadFile(filepath.Join(data, maps, name))
+				return string(raw)
+			}
+			write("server.properties", "level-name=survival\n")
+
+			// Before BlueMap has written anything, it creates the maps itself.
+			a.ensureWorldMaps(testID)
+			if items, _ := os.ReadDir(filepath.Join(data, maps)); len(items) != 0 {
+				t.Fatalf("nothing may be written before BlueMap's first start: %v", items)
+			}
+
+			oldWorld := "world: \"world\"\ndimension: \"minecraft:overworld\"\nname: \"world (overworld)\"\nsky-light: 1\n"
+			write(maps+"/world.conf", oldWorld)
+			write(maps+"/world_nether.conf", "world: \"world_nether\"\ndimension: \"minecraft:the_nether\"\nname: \"old nether\"\nsky-light: 0\n")
+			// A different map already uses the name the new one would get.
+			write(maps+"/survival.conf", "world: \"elsewhere\"\ndimension: \"minecraft:overworld\"\nsky-light: 1\n")
+			a.ensureWorldMaps(testID)
+
+			got := read("survival_2.conf")
+			if mapConfigValue([]byte(got), "world") != "survival" || mapConfigValue([]byte(got), "dimension") != "minecraft:overworld" || !strings.Contains(got, "sky-light: 1") {
+				t.Fatalf("overworld map: %q", got)
+			}
+			nether := read("survival_nether.conf")
+			if mapConfigValue([]byte(nether), "world") != tc.netherWorld || !strings.Contains(nether, "sky-light: 0") {
+				t.Fatalf("nether map: %q", nether)
+			}
+			if read("survival_the_end.conf") != "" {
+				t.Fatal("a dimension BlueMap has no map for must stay without one")
+			}
+			if read("world.conf") != oldWorld || mapConfigValue([]byte(read("survival.conf")), "world") != "elsewhere" {
+				t.Fatal("existing maps must stay untouched")
+			}
+
+			// Running it again adds nothing.
+			a.ensureWorldMaps(testID)
+			if items, _ := os.ReadDir(filepath.Join(data, maps)); len(items) != 5 {
+				t.Fatalf("maps written twice: %v", items)
+			}
+
+			// Once BlueMap has loaded it, the panel opens that map.
+			write(mapWebRoot+"/index.html", "<html></html>")
+			write(mapWebRoot+"/settings.json", `{"maps":["world","survival_2"]}`)
+			if st, err := a.mapStatus(testID); err != nil || !st.Ready || st.View == nil || st.View.Map != "survival_2" {
+				t.Fatalf("status: %+v %v", st, err)
+			}
+		})
+	}
+}

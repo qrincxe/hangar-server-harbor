@@ -84,9 +84,15 @@ export function MapTab({ server }: { server: Server }) {
   if (st.installed && st.accepted && LIVE) return (
     <Section title="Live map">
       <EmptyState icon={MapIcon} title={st.activeWorld ? `Waiting for the map of ${st.activeWorld}` : "Waiting for the active world's map"}
-        description="BlueMap hasn't registered this world's map yet. Start the server after switching worlds, then let BlueMap finish loading and drawing it. Previous worlds stay saved, but won't open here instead." />
+        description={running
+          ? "BlueMap only picks up a new world while the server starts. Restart the server and the panel adds this world to BlueMap; the map appears a minute or two later. Maps of your other worlds stay saved."
+          : "Start the server and the panel adds this world to BlueMap; the map appears a minute or two later. Maps of your other worlds stay saved."} />
       <div className="mt-4 flex flex-wrap gap-2">
-        {server.permissions.includes("power") && !running ? <Button variant="power-start" size="sm" disabled={power.isPending || server.status === "installing"} onClick={() => power.mutate()}><Play /> Start server</Button> : null}
+        {server.permissions.includes("power") ? (
+          <Button variant={running ? "power-restart" : "power-start"} size="sm" disabled={power.isPending || server.status === "starting" || server.status === "installing"} onClick={() => power.mutate()}>
+            {power.isPending ? <Loader2 className="animate-spin" /> : running ? <RefreshCw /> : <Play />} {running ? "Restart server" : "Start server"}
+          </Button>
+        ) : null}
         <Button variant="outline" size="sm" disabled={status.isFetching} onClick={() => void status.refetch()}><RefreshCw /> Reload</Button>
       </div>
     </Section>

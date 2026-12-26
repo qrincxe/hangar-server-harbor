@@ -199,6 +199,129 @@ func mapConfigValue(raw []byte, key string) string {
 	return value
 }
 
+// mapDimensions are the three maps BlueMap keeps per world. Plugin servers store the Nether and
+// the End in folders beside the world; mod servers keep them inside it.
+var mapDimensions = []struct{ dimension, suffix, label string }{
+	{"minecraft:overworld", "", ""},
+	{"minecraft:the_nether", "_nether", " (Nether)"},
+	{"minecraft:the_end", "_the_end", " (The End)"},
+}
+
+var (
+	mapWorldLine = regexp.MustCompile(`(?m)^world\s*[:=].*$`)
+	mapTitleLine = regexp.MustCompile(`(?m)^name\s*[:=].*$`)
+)
+
+// ensureWorldMaps gives the world in use its own BlueMap maps. BlueMap writes its map settings
+// once, for the worlds that exist on its first start, and never adds one for a world chosen
+// later: it would keep drawing the old world forever. Existing maps are left untouched.
+func (a *Agent) ensureWorldMaps(id string) {
+	spec, err := a.loadSpec(id)
+	if err != nil {
+		return
+	}
+	jarDir, config := mapLayout(spec.Software)
+	if config == "" {
+		return
+	}
+	dirRel := filepath.ToSlash(filepath.Join(filepath.Dir(config), "maps"))
+	dir, err := a.resolve(id, dirRel)
+	if err != nil {
+		return
+	}
+	entries, _ := os.ReadDir(dir)
+	type existing struct {
+		world, dimension string
+		raw              []byte
+	}
+	found, taken := []existing{}, map[string]bool{}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".conf") {
+			continue
+		}
+		taken[strings.ToLower(strings.TrimSuffix(e.Name(), ".conf"))] = true
+		p, err := a.resolve(id, dirRel+"/"+e.Name())
+		if err != nil {
+			continue
+		}
+		info, err := os.Lstat(p)
+		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
+			continue
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		found = append(found, existing{mapConfigValue(raw, "world"), mapConfigValue(raw, "dimension"), raw})
+	}
+	// With no map settings at all, BlueMap writes them itself for the worlds it finds.
+	if len(found) == 0 {
+		return
+	}
+	active, _ := a.activeWorld(id)
+	if !worldName.MatchString(active) {
+		return
+	}
+	for _, d := range mapDimensions {
+		folder := active
+		if jarDir == "plugins" {
+			folder = active + d.suffix
+		}
+		var template []byte
+		have := false
+		for _, f := range found {
+			if f.dimension != d.dimension {
+				continue
+			}
+			if f.world == folder {
+				have = true
+			}
+			if template == nil {
+				template = f.raw
+			}
+		}
+		// A dimension the owner removed from BlueMap stays removed; the main world always gets a map.
+		if have || (template == nil && d.suffix != "") {
+			continue
+		}
+		world, title := "world: "+strconv.Quote(folder), "name: "+strconv.Quote(active+d.label)
+		var raw []byte
+		if template != nil && mapWorldLine.Match(template) {
+			raw = mapWorldLine.ReplaceAllLiteral(template, []byte(world))
+			if mapTitleLine.Match(raw) {
+				raw = mapTitleLine.ReplaceAllLiteral(raw, []byte(title))
+			} else {
+				raw = append(raw, []byte("\n"+title+"\n")...)
+			}
+		} else {
+			raw = []byte("# Written by MinePanel. BlueMap fills in every other setting with its defaults.\n" +
+				world + "\ndimension: " + strconv.Quote(d.dimension) + "\n" + title + "\n")
+		}
+		mapID := active + d.suffix
+		for n := 2; taken[strings.ToLower(mapID)] && n < 50; n++ {
+			mapID = active + d.suffix + "_" + strconv.Itoa(n)
+		}
+		if taken[strings.ToLower(mapID)] {
+			continue
+		}
+		p, err := a.resolve(id, dirRel+"/"+mapID+".conf")
+		if err != nil {
+			continue
+		}
+		f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if err != nil {
+			continue
+		}
+		_, werr := f.Write(raw)
+		if cerr := f.Close(); werr != nil || cerr != nil {
+			_ = os.Remove(p)
+			continue
+		}
+		own(p)
+		taken[strings.ToLower(mapID)] = true
+	}
+}
+
 func (a *Agent) mapStatus(id string) (*mapStatus, error) {
 	spec, err := a.loadSpec(id)
 	if err != nil {
