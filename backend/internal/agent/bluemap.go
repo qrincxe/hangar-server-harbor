@@ -35,10 +35,11 @@ var (
 )
 
 type mapStatus struct {
-	Supported bool `json:"supported"`
-	Installed bool `json:"installed"`
-	Accepted  bool `json:"accepted"`
-	Ready     bool `json:"ready"`
+	Supported   bool   `json:"supported"`
+	Installed   bool   `json:"installed"`
+	Accepted    bool   `json:"accepted"`
+	Ready       bool   `json:"ready"`
+	ActiveWorld string `json:"activeWorld"`
 	// Drawn counts the detailed map pieces BlueMap has drawn for the world in use, and View is
 	// where the viewer should open so that it shows them. BlueMap only draws terrain that has
 	// been generated, and on its own it opens at 0,0 from high up, which for a new world is
@@ -79,8 +80,31 @@ func (a *Agent) mapFocus(id string) (int, *mapView) {
 		if !mapName.MatchString(m) {
 			continue
 		}
-		if chosen == "" || m == active {
+		if m == active {
 			chosen = m
+			break
+		}
+	}
+	// A custom map id can differ from the world folder. Only accept it when its
+	// BlueMap config explicitly identifies the active overworld, never by list order.
+	if chosen == "" {
+		spec, err := a.loadSpec(id)
+		if err == nil {
+			_, config := mapLayout(spec.Software)
+			for _, m := range root.Maps {
+				if !mapName.MatchString(m) || config == "" {
+					continue
+				}
+				p, err := a.resolve(id, filepath.ToSlash(filepath.Join(filepath.Dir(config), "maps", m+".conf")))
+				if err != nil {
+					continue
+				}
+				raw, err := os.ReadFile(p)
+				if err == nil && mapConfigValue(raw, "world") == active && mapConfigValue(raw, "dimension") == "minecraft:overworld" {
+					chosen = m
+					break
+				}
+			}
 		}
 	}
 	if chosen == "" {
@@ -106,10 +130,11 @@ func (a *Agent) mapFocus(id string) (int, *mapView) {
 	}
 	offX, offZ := at(settings.Hires.Translate, 0, 0), at(settings.Hires.Translate, 1, 0)
 	startX, startZ := at(settings.StartPos, 0, 0), at(settings.StartPos, 1, 0)
+	emptyView := &mapView{Map: chosen, X: int(startX), Z: int(startZ), Distance: 250}
 
 	tiles, err := a.resolve(id, mapWebRoot+"/maps/"+chosen+"/tiles/0")
 	if err != nil {
-		return 0, nil
+		return 0, emptyView
 	}
 	count, complete := 0, true
 	var bestX, bestZ, bestDist, minX, maxX, minZ, maxZ float64
@@ -145,7 +170,7 @@ scan:
 		}
 	}
 	if count == 0 {
-		return 0, nil
+		return 0, emptyView
 	}
 	// Close enough to see a small drawn patch, far enough to take in a larger one.
 	// A small map is shown whole; a large one opens at its drawn piece nearest the start point.
@@ -159,12 +184,28 @@ scan:
 	return count, &mapView{Map: chosen, X: int(bestX), Z: int(bestZ), Distance: int(min(distance, 1500))}
 }
 
+// Read the simple top-level string fields BlueMap writes in its map configs.
+// Unknown/custom HOCON expressions are deliberately not guessed.
+func mapConfigValue(raw []byte, key string) string {
+	line := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(key) + `\s*[:=]\s*("(?:[^"\\]|\\.)*"|[^\s#]+)`)
+	m := line.FindSubmatch(raw)
+	if len(m) != 2 {
+		return ""
+	}
+	value := string(m[1])
+	if strings.HasPrefix(value, `"`) {
+		value, _ = strconv.Unquote(value)
+	}
+	return value
+}
+
 func (a *Agent) mapStatus(id string) (*mapStatus, error) {
 	spec, err := a.loadSpec(id)
 	if err != nil {
 		return nil, err
 	}
 	st := &mapStatus{}
+	st.ActiveWorld, _ = a.activeWorld(id)
 	jarDir, config := mapLayout(spec.Software)
 	if jarDir == "" {
 		return st, nil
@@ -193,6 +234,9 @@ func (a *Agent) mapStatus(id string) (*mapStatus, error) {
 	}
 	if st.Ready {
 		st.Drawn, st.View = a.mapFocus(id)
+		// Old maps may remain on disk after a switch. Their webapp is not proof
+		// that the active world's map has been registered yet.
+		st.Ready = st.View != nil
 	}
 	return st, nil
 }

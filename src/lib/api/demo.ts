@@ -366,7 +366,7 @@ function demoMapStatus(s: DemoServer): MapStatus {
   const supported = s.software !== "vanilla";
   const installed = ["plugin", "mod"].some((k) => (addons[`${s.id}:${k}`] ?? []).some((a) => a.file.toLowerCase().includes("bluemap")));
   // No Minecraft server runs behind the demo, so a map is never drawn here.
-  return { supported, installed, accepted: mapAccepted.has(s.id), ready: false, drawn: 0 };
+  return { supported, installed, accepted: mapAccepted.has(s.id), ready: false, drawn: 0, activeWorld: worldList(s.id).active };
 }
 
 function need<T>(value: T | undefined): T {

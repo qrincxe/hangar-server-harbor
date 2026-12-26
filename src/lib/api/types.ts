@@ -296,8 +296,10 @@ export interface MapStatus {
   installed: boolean;
   accepted: boolean;
   ready: boolean;
+  /** The world selected in server.properties, not a previously rendered map. */
+  activeWorld?: string;
   /** How many detailed map pieces BlueMap has drawn for the world in use (0 = nothing yet). */
   drawn: number;
-  /** Where the viewer should open so it shows drawn terrain; absent while nothing is drawn. */
+  /** The active world's map and camera; absent until BlueMap registers that world. */
   view?: { map: string; x: number; z: number; distance: number };
 }

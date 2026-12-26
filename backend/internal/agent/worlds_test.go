@@ -346,7 +346,7 @@ func TestMapOpensOverDrawnTerrain(t *testing.T) {
 	write("settings.json", `{"maps":["world","../evil","world_nether"]}`)
 	write("maps/world/settings.json", `{"startPos":[0,0],"hires":{"tileSize":[32,32],"translate":[2,2]}}`)
 	st, err := a.mapStatus(testID)
-	if err != nil || !st.Ready || st.Drawn != 0 || st.View != nil {
+	if err != nil || !st.Ready || st.Drawn != 0 || st.View == nil || st.View.Map != "world" {
 		t.Fatalf("a map without terrain must say so: %+v %v", st, err)
 	}
 	// A new world whose spawn is far from 0,0: only a small patch there has been drawn.
@@ -361,5 +361,84 @@ func TestMapOpensOverDrawnTerrain(t *testing.T) {
 	// The four tiles span blocks 322..386 and -638..-574, so their middle is 354,-606.
 	if v := *st.View; v.Map != "world" || v.X != 354 || v.Z != -606 || v.Distance != 250 {
 		t.Fatalf("the map must open over the drawn patch, got %+v", v)
+	}
+}
+
+func TestMapFollowsWorldSwitchWithoutOldMapFallback(t *testing.T) {
+	a, _ := worldAgent(t, "paper", "1.21.4")
+	web := filepath.Join(a.dataDir(testID), mapWebRoot)
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(web, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("index.html", "<html><head></head></html>")
+	write("settings.json", `{"maps":["world","world_nether"]}`)
+	write("maps/world/tiles/0/x0/z0.prbm.gz", "old tile")
+	makeWorld(t, a, "world", 1)
+	makeWorld(t, a, "newworld", 2)
+	if code, _ := call(t, a, "POST", "/worlds/activate", `{"name":"newworld"}`); code != 200 {
+		t.Fatalf("switch: %d", code)
+	}
+	st, err := a.mapStatus(testID)
+	if err != nil || st.Ready || st.Drawn != 0 || st.View != nil || st.ActiveWorld != "newworld" {
+		t.Fatalf("must not display the old world while the new map is missing: %+v %v", st, err)
+	}
+	write("settings.json", `{"maps":["world","newworld_nether","newworld"]}`)
+	write("maps/newworld/settings.json", `{"startPos":[100,-200]}`)
+	st, _ = a.mapStatus(testID)
+	if !st.Ready || st.Drawn != 0 || st.View == nil || st.View.Map != "newworld" || st.View.X != 100 || st.View.Z != -200 {
+		t.Fatalf("even an undrawn map must target the selected overworld: %+v", st)
+	}
+	write("maps/newworld/tiles/0/x10/z-20.prbm.gz", "new tile")
+	st, _ = a.mapStatus(testID)
+	if st.Drawn != 1 || st.View == nil || st.View.Map != "newworld" {
+		t.Fatalf("new terrain: %+v", st)
+	}
+	if code, _ := call(t, a, "POST", "/worlds/activate", `{"name":"world"}`); code != 200 {
+		t.Fatalf("switch back: %d", code)
+	}
+	st, _ = a.mapStatus(testID)
+	if !st.Ready || st.Drawn != 1 || st.View == nil || st.View.Map != "world" {
+		t.Fatalf("switch back: %+v", st)
+	}
+	if _, err := os.Stat(filepath.Join(web, "maps/newworld/tiles/0/x10/z-20.prbm.gz")); err != nil {
+		t.Fatal("switching must preserve other maps", err)
+	}
+}
+
+func TestMapMatchesCustomIDToActiveOverworld(t *testing.T) {
+	for _, software := range []string{"paper", "fabric"} {
+		t.Run(software, func(t *testing.T) {
+			a, _ := worldAgent(t, software, "1.21.4")
+			data := a.dataDir(testID)
+			write := func(rel, body string) {
+				t.Helper()
+				p := filepath.Join(data, rel)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("server.properties", "level-name=newworld\n")
+			write(mapWebRoot+"/index.html", "<html></html>")
+			write(mapWebRoot+"/settings.json", `{"maps":["old","nether","custom"]}`)
+			_, config := mapLayout(software)
+			configs := filepath.ToSlash(filepath.Join(filepath.Dir(config), "maps"))
+			write(configs+"/old.conf", "world: \"world\"\ndimension: \"minecraft:overworld\"\n")
+			write(configs+"/nether.conf", "world: \"newworld\"\ndimension: \"minecraft:the_nether\"\n")
+			write(configs+"/custom.conf", "# world: \"world\"\nworld: \"newworld\"\ndimension: \"minecraft:overworld\"\n")
+			st, err := a.mapStatus(testID)
+			if err != nil || !st.Ready || st.View == nil || st.View.Map != "custom" {
+				t.Fatalf("custom overworld: %+v %v", st, err)
+			}
+		})
 	}
 }

@@ -70,7 +70,7 @@ describe("world management", () => {
 
 describe("live map in the demo", () => {
   it("never claims a map exists and records consent only when asked", async () => {
-    expect(await api.get<MapStatus>(`${STOPPED}/map/status`)).toEqual({ supported: true, installed: false, accepted: false, ready: false, drawn: 0 });
+    expect(await api.get<MapStatus>(`${STOPPED}/map/status`)).toEqual({ supported: true, installed: false, accepted: false, ready: false, drawn: 0, activeWorld: "skyblock" });
     expect(await api.post<MapStatus>(`${STOPPED}/map/accept`)).toMatchObject({ accepted: true, ready: false, drawn: 0 });
     await rejects(api.post(`${STOPPED}/map/session`), 503);
   });

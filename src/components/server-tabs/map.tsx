@@ -81,6 +81,17 @@ export function MapTab({ server }: { server: Server }) {
 
   if (st.ready) return <MapViewer server={server} status={st} />;
 
+  if (st.installed && st.accepted && LIVE) return (
+    <Section title="Live map">
+      <EmptyState icon={MapIcon} title={st.activeWorld ? `Waiting for the map of ${st.activeWorld}` : "Waiting for the active world's map"}
+        description="BlueMap hasn't registered this world's map yet. Start the server after switching worlds, then let BlueMap finish loading and drawing it. Previous worlds stay saved, but won't open here instead." />
+      <div className="mt-4 flex flex-wrap gap-2">
+        {server.permissions.includes("power") && !running ? <Button variant="power-start" size="sm" disabled={power.isPending || server.status === "installing"} onClick={() => power.mutate()}><Play /> Start server</Button> : null}
+        <Button variant="outline" size="sm" disabled={status.isFetching} onClick={() => void status.refetch()}><RefreshCw /> Reload</Button>
+      </div>
+    </Section>
+  );
+
   return (
     <Section
       title="Live map"
@@ -170,12 +181,13 @@ export function mapAddress(url: string, view: MapStatus["view"]): string {
 
 function MapViewer({ server, status }: { server: Server; status: MapStatus }) {
   const frame = useRef<HTMLDivElement>(null);
+  const qc = useQueryClient();
   const hasTerrain = status.drawn > 0;
   const view = status.view;
   // The map opens through a short-lived private link, so each visit asks for a fresh one.
   const session = useQuery({
     // Keyed on whether terrain exists, so the map reopens over it once the first pieces are drawn.
-    queryKey: ["map-session", server.id, hasTerrain],
+    queryKey: ["map-session", server.id, status.activeWorld, view?.map, hasTerrain],
     queryFn: async () => ({ url: mapAddress((await api.post<{ url: string }>(`/servers/${server.id}/map/session`)).url, view) }),
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 0,
@@ -189,7 +201,10 @@ function MapViewer({ server, status }: { server: Server; status: MapStatus }) {
       description="Drag to move, scroll to zoom, right-drag to rotate. BlueMap keeps the map up to date while the server runs. Black areas are parts of the world nobody has visited yet."
       actions={
         <>
-          <Button variant="outline" size="sm" disabled={session.isFetching} onClick={() => void session.refetch()}>
+          <Button variant="outline" size="sm" disabled={session.isFetching} onClick={() => {
+            void qc.invalidateQueries({ queryKey: ["map-status", server.id] });
+            void session.refetch();
+          }}>
             {session.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />} Reload
           </Button>
           <Button

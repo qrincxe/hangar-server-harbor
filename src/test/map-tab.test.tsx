@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MapTab, mapAddress } from "@/components/server-tabs/map";
@@ -13,7 +13,9 @@ function mount(s: Server, status: MapStatus) {
   vi.mocked(api.get).mockImplementation(async (path) => (path.endsWith("/map/status") ? status : [
     { id: "old", compatible: false, externalUrl: null }, { id: "v5", compatible: true, externalUrl: null },
   ]) as never);
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MapTab server={s} /></QueryClientProvider>);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={qc}><MapTab server={s} /></QueryClientProvider>);
+  return qc;
 }
 
 describe("Map tab", () => {
@@ -58,5 +60,39 @@ describe("Map tab", () => {
   it("explains that vanilla servers cannot draw a map", async () => {
     mount(server({ software: "vanilla" }), { supported: false, installed: false, accepted: false, ready: false, drawn: 0 });
     expect(await screen.findByText("The map needs a plugin or mod server")).toBeVisible();
+  });
+
+  it("does not open an old map while the selected world's map is missing", async () => {
+    mount(server(), { supported: true, installed: true, accepted: true, ready: false, drawn: 0, activeWorld: "newworld" });
+    expect(await screen.findByText("Waiting for the map of newworld")).toBeVisible();
+    expect(screen.queryByTitle("Live map of Survival")).toBeNull();
+    expect(api.post).not.toHaveBeenCalledWith("/servers/s1/map/session");
+  });
+
+  it("reopens for another world even when both maps already have terrain", async () => {
+    vi.mocked(api.post).mockResolvedValue({ url: "/api/v1/map/abc123/" } as never);
+    const qc = mount(server(), { supported: true, installed: true, accepted: true, ready: true, drawn: 1, activeWorld: "world", view: { map: "world", x: 0, z: 0, distance: 250 } });
+    expect(await screen.findByTitle("Live map of Survival")).toHaveAttribute("src", expect.stringContaining("#world:"));
+    await act(async () => {
+      qc.setQueryData(["map-status", "s1"], { supported: true, installed: true, accepted: true, ready: true, drawn: 1, activeWorld: "newworld", view: { map: "newworld", x: 50, z: 80, distance: 250 } });
+    });
+    await waitFor(() => expect(screen.getByTitle("Live map of Survival")).toHaveAttribute("src", "/api/v1/map/abc123/#newworld:50:0:80:250:0:0:0:0:perspective"));
+    expect(api.post).toHaveBeenCalledTimes(2);
+  });
+
+  it("targets the new world even before its first terrain tile exists", async () => {
+    vi.mocked(api.post).mockResolvedValue({ url: "/api/v1/map/abc123/" } as never);
+    mount(server(), { supported: true, installed: true, accepted: true, ready: true, drawn: 0, activeWorld: "newworld", view: { map: "newworld", x: 100, z: -200, distance: 250 } });
+    expect(await screen.findByTitle("Live map of Survival")).toHaveAttribute("src", "/api/v1/map/abc123/#newworld:100:0:-200:250:0:0:0:0:perspective");
+  });
+
+  it("reload checks world selection again instead of only reopening the old session", async () => {
+    vi.mocked(api.post).mockResolvedValue({ url: "/api/v1/map/abc123/" } as never);
+    mount(server(), { supported: true, installed: true, accepted: true, ready: true, drawn: 1, activeWorld: "world", view: { map: "world", x: 0, z: 0, distance: 250 } });
+    await screen.findByTitle("Live map of Survival");
+    vi.mocked(api.get).mockResolvedValue({ supported: true, installed: true, accepted: true, ready: false, drawn: 0, activeWorld: "newworld" } as never);
+    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
+    expect(await screen.findByText("Waiting for the map of newworld")).toBeVisible();
+    expect(screen.queryByTitle("Live map of Survival")).toBeNull();
   });
 });

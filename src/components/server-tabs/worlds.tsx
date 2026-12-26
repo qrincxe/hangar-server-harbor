@@ -42,7 +42,7 @@ export function WorldsTab({ server }: { server: Server }) {
       qc.setQueryData(["worlds", server.id], list);
       setCreating(false);
       setRegenerating(null);
-      for (const key of ["files", "properties", "backups", "map-status"]) void qc.invalidateQueries({ queryKey: [key, server.id] });
+      for (const key of ["files", "properties", "backups", "map-status", "map-session"]) void qc.invalidateQueries({ queryKey: [key, server.id] });
     },
     onError: (e) => toast.error(errorMessage(e)),
   });

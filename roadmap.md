@@ -1,4 +1,4 @@
 # Current work
-- [x] Remove SpigotMC as a source, keeping Spigot server software supported.
-- [x] Add direct JAR uploads to Plugins with restricted permissions and safe replacement.
-- [x] Test uploads, validation, replacement, and the Plugins page.
+- [x] Make BlueMap open only the selected world's map, including before terrain is drawn.
+- [x] Refresh map sessions after world switches and show a waiting state for new worlds.
+- [x] Verify world-switch regressions with Go, UI tests, and browser checks (simulated map responses; VPS untested).
