@@ -138,4 +138,23 @@ describe("Map tab", () => {
     fireEvent.click(screen.getByRole("button", { name: "Restart server" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/servers/s1/power", { action: "restart" }));
   });
+
+  it("asks a running server to save and draw the map by itself, and on request", async () => {
+    vi.mocked(api.post).mockImplementation(async (path) => (path.endsWith("/map/refresh") ? { started: true } : { url: "/api/v1/map/abc123/" }) as never);
+    mount(server({ status: "running" }), { supported: true, installed: true, accepted: true, ready: true, drawn: 0, activeWorld: "survival", view: { map: "survival", x: 637, z: -421, distance: 250 } });
+    expect(await screen.findByText("Drawing the map…")).toBeVisible();
+    await waitFor(() => expect(vi.mocked(api.post).mock.calls.filter(([p]) => p === "/servers/s1/map/refresh")).toHaveLength(1));
+    // Nothing is drawn yet, so the map opens where the player stands.
+    expect(await screen.findByTitle("Live map of Survival")).toHaveAttribute("src", "/api/v1/map/abc123/#survival:637:0:-421:250:0:0:0:0:perspective");
+    fireEvent.click(screen.getByRole("button", { name: "Update map" }));
+    await waitFor(() => expect(vi.mocked(api.post).mock.calls.filter(([p]) => p === "/servers/s1/map/refresh")).toHaveLength(2));
+  });
+
+  it("does not ask a stopped server to draw the map", async () => {
+    vi.mocked(api.post).mockResolvedValue({ url: "/api/v1/map/abc123/" } as never);
+    mount(server(), { supported: true, installed: true, accepted: true, ready: true, drawn: 0, view: { map: "world", x: 0, z: 0, distance: 250 } });
+    expect(await screen.findByTitle("Live map of Survival")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Update map" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalledWith("/servers/s1/map/refresh");
+  });
 });

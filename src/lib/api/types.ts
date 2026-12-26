@@ -291,6 +291,11 @@ export interface WorldInput {
   structures: boolean;
 }
 
+/** Answer to asking the server to save the world and BlueMap to draw it; started is false when that just happened. */
+export interface MapRefresh {
+  started: boolean;
+}
+
 export interface MapStatus {
   supported: boolean;
   installed: boolean;

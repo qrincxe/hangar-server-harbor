@@ -34,13 +34,17 @@ type Agent struct {
 
 	// runningCheck replaces the Docker lookup in tests.
 	runningCheck func(id string) (bool, error)
+	// consoleSend replaces the server console in tests.
+	consoleSend func(id, command string) (string, error)
+	// mapRefreshed is when each server's map was last told to catch up.
+	mapRefreshed map[string]time.Time
 }
 
 func New(root, token, dockerSocket string) (*Agent, error) {
 	a := &Agent{
 		Root: root, Token: token, docker: NewDocker(dockerSocket),
 		states: map[string]*State{}, installs: map[string]*install{}, prev: map[string]sample{},
-		dirty: map[string]bool{}, disk: map[string]diskCache{},
+		dirty: map[string]bool{}, disk: map[string]diskCache{}, mapRefreshed: map[string]time.Time{},
 	}
 	for _, d := range []string{"servers", "backups", "meta"} {
 		if err := os.MkdirAll(filepath.Join(root, d), 0o750); err != nil {
@@ -115,6 +119,7 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("DELETE "+s+"/worlds", a.handleWorldDelete)
 	mux.HandleFunc("GET "+s+"/map/status", a.handleMapStatus)
 	mux.HandleFunc("POST "+s+"/map/accept", a.handleMapAccept)
+	mux.HandleFunc("POST "+s+"/map/refresh", a.handleMapRefresh)
 	mux.HandleFunc("GET "+s+"/map/files/{path...}", a.handleMapFile)
 	mux.HandleFunc("GET "+s+"/backups", a.handleBackupList)
 	mux.HandleFunc("POST "+s+"/backups", a.handleBackupCreate)

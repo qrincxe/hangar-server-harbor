@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -7,7 +7,7 @@ import { EmptyState, ErrorBlock, LoadingBlock, Section } from "@/components/comm
 import { Check, Download, Loader2, MapIcon, Maximize, Play, RefreshCw, ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { LIVE, api, errorMessage } from "@/lib/api/client";
-import type { InstalledAddon, MapStatus, MarketVersion, Server } from "@/lib/api/types";
+import type { InstalledAddon, MapRefresh, MapStatus, MarketVersion, Server } from "@/lib/api/types";
 import { SOFTWARE_INFO } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -230,12 +230,57 @@ function MapViewer({ server, status, notice }: { server: Server; status: MapStat
     refetchOnReconnect: false,
   });
 
+  // BlueMap draws from the world's saved files, and a running server saves only every few minutes.
+  // Asking for a save and a redraw makes new terrain show up in seconds instead.
+  const running = server.status === "running";
+  const catchUp = useMutation({
+    mutationFn: (_manual: boolean) => api.post<MapRefresh>(`/servers/${server.id}/map/refresh`),
+    onSuccess: (res, manual) => {
+      if (manual) toast.success(res.started ? "Saving the world and drawing the map" : "The map was updated a moment ago");
+      for (const wait of [6000, 20000]) window.setTimeout(() => void qc.invalidateQueries({ queryKey: ["map-status", server.id] }), wait);
+    },
+    onError: (e, manual) => {
+      if (manual) toast.error(errorMessage(e));
+    },
+  });
+  const update = catchUp.mutate;
+  useEffect(() => {
+    if (!running) return;
+    update(false);
+    const timer = window.setInterval(() => update(false), 180000);
+    return () => window.clearInterval(timer);
+  }, [running, server.id, status.activeWorld, update]);
+
+  // The map opens the moment its first pieces exist, while BlueMap is still drawing the rest.
+  // Open it once more shortly after, so the whole area shows without anyone pressing Reload.
+  const reopen = session.refetch;
+  const sawEmpty = useRef(!hasTerrain);
+  useEffect(() => {
+    if (!hasTerrain) {
+      sawEmpty.current = true;
+      return;
+    }
+    if (!sawEmpty.current) return;
+    sawEmpty.current = false;
+    const timer = window.setTimeout(() => void reopen(), 20000);
+    return () => window.clearTimeout(timer);
+  }, [hasTerrain, reopen]);
+
   return (
     <Section
       title="Live map"
       description="Drag to move, scroll to zoom, right-drag to rotate. BlueMap keeps the map up to date while the server runs. Black areas are parts of the world nobody has visited yet."
       actions={
         <>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!running || catchUp.isPending}
+            tip={running ? "Save the world and draw what changed" : "Start the server to update the map"}
+            onClick={() => update(true)}
+          >
+            {catchUp.isPending ? <Loader2 className="animate-spin" /> : <MapIcon />} Update map
+          </Button>
           <Button variant="outline" size="sm" disabled={session.isFetching} onClick={() => {
             void qc.invalidateQueries({ queryKey: ["map-status", server.id] });
             void session.refetch();
@@ -258,10 +303,11 @@ function MapViewer({ server, status, notice }: { server: Server; status: MapStat
       {notice}
       {!hasTerrain ? (
         <div role="status" className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm">
-          <p className="font-medium">Nothing has been drawn yet, so the map is black</p>
+          <p className="font-medium">{running ? "Drawing the map…" : "Nothing has been drawn yet, so the map is black"}</p>
           <p className="mt-1 text-xs text-muted-foreground">
-            BlueMap only draws parts of the world that already exist, and a new world has almost none until someone plays on it. Join the server and walk around: the places you visit appear here
-            within a minute or two, and this page moves the map to them by itself.
+            {running
+              ? "The panel asked the server to save the world and BlueMap to draw it. The area around players appears within a few seconds, and this page moves the map there by itself. A world nobody has joined yet has nothing to draw."
+              : "BlueMap draws only while the server runs. Start the server and join it: the area around you appears here within a few seconds."}
           </p>
         </div>
       ) : null}

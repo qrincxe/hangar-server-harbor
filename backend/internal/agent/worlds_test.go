@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -384,7 +385,8 @@ func TestMapOpensOverDrawnTerrain(t *testing.T) {
 		t.Fatalf("a map without terrain must say so: %+v %v", st, err)
 	}
 	// A new world whose spawn is far from 0,0: only a small patch there has been drawn.
-	for _, tile := range []string{"x10/z-20", "x10/z-19", "x11/z-20", "x11/z-19"} {
+	// BlueMap stores piece 10,-20 as x1/0/z-2/0: one folder per digit.
+	for _, tile := range []string{"x1/0/z-2/0", "x1/0/z-1/9", "x1/1/z-2/0", "x1/1/z-1/9"} {
 		write("maps/world/tiles/0/"+tile+".prbm.gz", "tile")
 	}
 	write("maps/world/tiles/0/x10/notes.txt", "ignored")
@@ -430,7 +432,7 @@ func TestMapFollowsWorldSwitchWithoutOldMapFallback(t *testing.T) {
 	if !st.Ready || st.Drawn != 0 || st.View == nil || st.View.Map != "newworld" || st.View.X != 100 || st.View.Z != -200 {
 		t.Fatalf("even an undrawn map must target the selected overworld: %+v", st)
 	}
-	write("maps/newworld/tiles/0/x10/z-20.prbm.gz", "new tile")
+	write("maps/newworld/tiles/0/x1/0/z-2/0.prbm.gz", "new tile")
 	st, _ = a.mapStatus(testID)
 	if st.Drawn != 1 || st.View == nil || st.View.Map != "newworld" {
 		t.Fatalf("new terrain: %+v", st)
@@ -442,7 +444,7 @@ func TestMapFollowsWorldSwitchWithoutOldMapFallback(t *testing.T) {
 	if !st.Ready || st.Drawn != 1 || st.View == nil || st.View.Map != "world" {
 		t.Fatalf("switch back: %+v", st)
 	}
-	if _, err := os.Stat(filepath.Join(web, "maps/newworld/tiles/0/x10/z-20.prbm.gz")); err != nil {
+	if _, err := os.Stat(filepath.Join(web, "maps/newworld/tiles/0/x1/0/z-2/0.prbm.gz")); err != nil {
 		t.Fatal("switching must preserve other maps", err)
 	}
 }
@@ -724,5 +726,67 @@ func TestMapPlayersAndModernWorldLayout(t *testing.T) {
 	write(mapWebRoot+"/maps/survival/live/players.json", `{"players":[]}`)
 	if st, _ := a.mapStatus(testID); st.PlayersLost {
 		t.Fatal("an empty server has no lost players")
+	}
+}
+
+func TestMapOpensWherePlayersAreAndCatchesUp(t *testing.T) {
+	a, running := worldAgent(t, "paper", "1.21.4")
+	installTestBlueMap(t, a, "paper")
+	write := func(rel, body string) {
+		p := filepath.Join(a.dataDir(testID), rel)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		_ = os.WriteFile(p, []byte(body), 0o644)
+	}
+	write("plugins/BlueMap/maps/world.conf", "world: \"world\"\ndimension: \"minecraft:overworld\"\n")
+	write("plugins/BlueMap/maps/world_nether.conf", "world: \"world_nether\"\ndimension: \"minecraft:the_nether\"\n")
+	write("plugins/BlueMap/maps/old.conf", "world: \"old\"\ndimension: \"minecraft:overworld\"\n")
+	write(mapWebRoot+"/index.html", "<html><head></head></html>")
+	write(mapWebRoot+"/settings.json", `{"maps":["world","world_nether","old"]}`)
+	write(mapWebRoot+"/maps/world/settings.json", `{"startPos":[0,0],"hires":{"tileSize":[32,32],"translate":[2,2]}}`)
+	write(mapWebRoot+"/maps/world_nether/settings.json", `{}`)
+	write(mapWebRoot+"/maps/old/settings.json", `{}`)
+	write(mapWebRoot+"/maps/world/live/players.json", `{"players":[{"name":"Steve","foreign":false,"position":{"x":637.5,"y":69,"z":-421.5}}]}`)
+
+	// Nothing drawn yet: the map opens where someone is playing, not at an empty 0,0.
+	st, err := a.mapStatus(testID)
+	if err != nil || st.Drawn != 0 || st.View == nil || st.View.X != 637 || st.View.Z != -421 {
+		t.Fatalf("an undrawn map must open at the player: %+v %v", st, err)
+	}
+
+	// Once pieces exist, an online player still decides where the map opens.
+	write(mapWebRoot+"/maps/world/tiles/0/x1/z2.prbm.gz", "tile")
+	write(mapWebRoot+"/maps/world/tiles/0/x-1/2/z3/4.prbm.gz", "tile")
+	if st, _ := a.mapStatus(testID); st.Drawn != 2 || st.View.X != 637 || st.View.Z != -421 || st.View.Distance != 500 {
+		t.Fatalf("a drawn map with a player online must open at the player: %+v", st.View)
+	}
+
+	var sent []string
+	a.consoleSend = func(_ string, command string) (string, error) {
+		sent = append(sent, command)
+		return "", nil
+	}
+	post := func() (int, map[string]any) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", "/v1/servers/"+testID+"/map/refresh", nil)
+		req.Header.Set("Authorization", "Bearer test-agent-token")
+		a.Handler().ServeHTTP(rec, req)
+		out := map[string]any{}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	// A stopped server has nothing to save or draw.
+	if code, _ := post(); code != http.StatusConflict || len(sent) != 0 {
+		t.Fatalf("a stopped server must refuse: %d %v", code, sent)
+	}
+	*running = true
+	code, out := post()
+	sort.Strings(sent)
+	if code != 200 || out["started"] != true || strings.Join(sent, "|") != "bluemap update world|bluemap update world_nether|save-all flush" {
+		t.Fatalf("the world must be saved and only its own maps redrawn: %d %v %v", code, out, sent)
+	}
+	// Asking again straight away does not save the world a second time.
+	sent = nil
+	if code, out := post(); code != 200 || out["started"] != false || len(sent) != 0 {
+		t.Fatalf("a second update must wait: %d %v %v", code, out, sent)
 	}
 }

@@ -697,7 +697,7 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
       log("map.enable", s.name);
       return demoMapStatus(s);
     }
-    if (sub === "map/session")
+    if (sub === "map/session" || sub === "map/refresh")
       throw new ApiError(503, "The live map is drawn by a real Minecraft server, so it only appears on your installed panel");
     if (sub.startsWith("files")) return demoFiles(s, method, sub, query, b, body);
     if (sub === "backups" || sub === "backups/restore") {

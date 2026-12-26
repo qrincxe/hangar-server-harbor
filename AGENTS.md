@@ -54,3 +54,5 @@ use the editor.
 - The BlueMap viewer is served only through `backend/internal/panel/mapview.go`: a short-lived link without the session cookie, every response sandboxed, and the iframe without `allow-same-origin`. Why: map files live in the server folder, so a planted script must never run with the panel's login.
 
 - Whatever changes the world in use (`level-name`) or starts a server calls the agent's `ensureWorldMaps`; world regenerate and delete touch only that world's BlueMap maps. Why: BlueMap writes its map settings once and never adds a map for a world chosen later.
+
+- The live map catches up through the agent's `map/refresh`, which sends only the fixed console commands `save-all flush` and `bluemap update <map>` for the world in use. Why: BlueMap draws from saved world files and a running server saves only every few minutes, so new terrain would stay black; BlueMap also stores piece `16,-3` as `tiles/0/x1/6/z-3.*`, one folder per digit.

@@ -33,6 +33,8 @@ var (
 	acceptedOn = regexp.MustCompile(`(?m)^\s*accept-download\s*[:=]\s*true\b`)
 	mapTile    = regexp.MustCompile(`^maps/[^/]+/tiles/`)
 	mapName    = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9_.-]*$`)
+	// A drawn piece, once its digit folders are joined: x<column>z<row>.
+	mapTileName = regexp.MustCompile(`^x(-?\d{1,9})z(-?\d{1,9})$`)
 )
 
 type mapStatus struct {
@@ -121,6 +123,11 @@ func (a *Agent) mapFocus(id string) (int, *mapView) {
 	offX, offZ := at(settings.Hires.Translate, 0, 0), at(settings.Hires.Translate, 1, 0)
 	startX, startZ := at(settings.StartPos, 0, 0), at(settings.StartPos, 1, 0)
 	emptyView := &mapView{Map: chosen, X: int(startX), Z: int(startZ), Distance: 250}
+	// A world's spawn can be hundreds of blocks from 0,0. While nothing is drawn yet, open where
+	// someone is playing: that is where the first pieces of the map appear.
+	if x, z, ok := a.mapPlayerAt(id, chosen); ok {
+		emptyView.X, emptyView.Z = x, z
+	}
 
 	tiles, err := a.resolve(id, mapWebRoot+"/maps/"+chosen+"/tiles/0")
 	if err != nil {
@@ -128,37 +135,41 @@ func (a *Agent) mapFocus(id string) (int, *mapView) {
 	}
 	count, complete := 0, true
 	var bestX, bestZ, bestDist, minX, maxX, minZ, maxZ float64
-	columns, _ := os.ReadDir(tiles)
-scan:
-	for _, col := range columns {
-		tx, err := strconv.Atoi(strings.TrimPrefix(col.Name(), "x"))
-		if err != nil || !col.IsDir() || !strings.HasPrefix(col.Name(), "x") {
-			continue
+	// BlueMap spreads a piece's coordinates over folders, one digit each: piece 16,-3 is the
+	// file x1/6/z-3.prbm.gz. Joining the folders back together gives "x16z-3".
+	_ = filepath.WalkDir(tiles, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
 		}
-		files, _ := os.ReadDir(filepath.Join(tiles, col.Name()))
-		for _, f := range files {
-			name, _, _ := strings.Cut(f.Name(), ".")
-			tz, err := strconv.Atoi(strings.TrimPrefix(name, "z"))
-			if err != nil || f.IsDir() || !strings.HasPrefix(name, "z") {
-				continue
-			}
-			if count >= mapTileLimit {
-				complete = false
-				break scan
-			}
-			x := (float64(tx)+0.5)*sizeX + offX
-			z := (float64(tz)+0.5)*sizeZ + offZ
-			dist := (x-startX)*(x-startX) + (z-startZ)*(z-startZ)
-			if count == 0 {
-				bestX, bestZ, bestDist, minX, maxX, minZ, maxZ = x, z, dist, x, x, z, z
-			}
-			if dist < bestDist {
-				bestX, bestZ, bestDist = x, z, dist
-			}
-			minX, maxX, minZ, maxZ = min(minX, x), max(maxX, x), min(minZ, z), max(maxZ, z)
-			count++
+		rel, rerr := filepath.Rel(tiles, p)
+		if rerr != nil || !d.Type().IsRegular() {
+			return nil
 		}
-	}
+		dir, file := filepath.Split(rel)
+		name, _, _ := strings.Cut(file, ".")
+		m := mapTileName.FindStringSubmatch(strings.ReplaceAll(filepath.ToSlash(dir), "/", "") + name)
+		if m == nil {
+			return nil
+		}
+		tx, _ := strconv.Atoi(m[1])
+		tz, _ := strconv.Atoi(m[2])
+		if count >= mapTileLimit {
+			complete = false
+			return filepath.SkipAll
+		}
+		x := (float64(tx)+0.5)*sizeX + offX
+		z := (float64(tz)+0.5)*sizeZ + offZ
+		dist := (x-startX)*(x-startX) + (z-startZ)*(z-startZ)
+		if count == 0 {
+			bestX, bestZ, bestDist, minX, maxX, minZ, maxZ = x, z, dist, x, x, z, z
+		}
+		if dist < bestDist {
+			bestX, bestZ, bestDist = x, z, dist
+		}
+		minX, maxX, minZ, maxZ = min(minX, x), max(maxX, x), min(minZ, z), max(maxZ, z)
+		count++
+		return nil
+	})
 	if count == 0 {
 		return 0, emptyView
 	}
@@ -171,7 +182,12 @@ scan:
 	if distance < 1500 {
 		bestX, bestZ = (minX+maxX)/2, (minZ+maxZ)/2
 	}
-	return count, &mapView{Map: chosen, X: int(bestX), Z: int(bestZ), Distance: int(min(distance, 1500))}
+	view := &mapView{Map: chosen, X: int(bestX), Z: int(bestZ), Distance: int(min(distance, 1500))}
+	// With someone playing in this world, open on them: that is the part being drawn right now.
+	if x, z, ok := a.mapPlayerAt(id, chosen); ok {
+		view.X, view.Z, view.Distance = x, z, min(view.Distance, 500)
+	}
+	return count, view
 }
 
 // Read the simple top-level string fields BlueMap writes in its map configs.
@@ -337,36 +353,123 @@ func (a *Agent) ensureMapPlayers(id, config string) {
 	}
 }
 
+// mapPlayer is where BlueMap last saw one player, and whether that was outside this map's world.
+type mapPlayer struct {
+	Foreign  bool `json:"foreign"`
+	Position struct {
+		X float64 `json:"x"`
+		Z float64 `json:"z"`
+	} `json:"position"`
+}
+
+// mapPlayers reads the players BlueMap saved for one map. BlueMap rewrites that file every few
+// seconds while the server runs, so an old one is from an earlier run and counts as nobody.
+func (a *Agent) mapPlayers(id, mapID string) []mapPlayer {
+	if !mapName.MatchString(mapID) {
+		return nil
+	}
+	p, err := a.resolve(id, mapWebRoot+"/maps/"+mapID+"/live/players.json")
+	if err != nil {
+		return nil
+	}
+	info, err := os.Stat(p)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 || time.Since(info.ModTime()) > time.Minute {
+		return nil
+	}
+	var saved struct {
+		Players []mapPlayer `json:"players"`
+	}
+	if raw, err := os.ReadFile(p); err != nil || json.Unmarshal(raw, &saved) != nil {
+		return nil
+	}
+	return saved.Players
+}
+
+// mapPlayerAt gives the position of someone playing in a map's world right now.
+func (a *Agent) mapPlayerAt(id, mapID string) (x, z int, ok bool) {
+	for _, pl := range a.mapPlayers(id, mapID) {
+		if !pl.Foreign {
+			return int(pl.Position.X), int(pl.Position.Z), true
+		}
+	}
+	return 0, 0, false
+}
+
 // mapPlayersLost reports players who are online but belong to none of BlueMap's maps.
 func (a *Agent) mapPlayersLost(id string, maps []string) bool {
 	online, placed := false, false
 	for _, m := range maps {
-		if !mapName.MatchString(m) {
-			continue
-		}
-		p, err := a.resolve(id, mapWebRoot+"/maps/"+m+"/live/players.json")
-		if err != nil {
-			continue
-		}
-		// BlueMap rewrites this file every few seconds; an old one is from an earlier run.
-		info, err := os.Stat(p)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 || time.Since(info.ModTime()) > time.Minute {
-			continue
-		}
-		var saved struct {
-			Players []struct {
-				Foreign bool `json:"foreign"`
-			} `json:"players"`
-		}
-		if raw, err := os.ReadFile(p); err != nil || json.Unmarshal(raw, &saved) != nil {
-			continue
-		}
-		for _, pl := range saved.Players {
+		for _, pl := range a.mapPlayers(id, m) {
 			online = true
 			placed = placed || !pl.Foreign
 		}
 	}
 	return online && !placed
+}
+
+// mapRefreshEvery is the shortest time between two map updates of one server.
+const mapRefreshEvery = 45 * time.Second
+
+// handleMapRefresh makes the map catch up with the world now. BlueMap draws from the world's
+// saved files, and a running server saves only every few minutes, so a new world would stay
+// black for a long time even with someone playing on it. This saves the world and tells BlueMap
+// to draw what changed. Only these two fixed commands are sent, for the world in use.
+func (a *Agent) handleMapRefresh(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	st, err := a.mapStatus(id)
+	if err != nil {
+		failErr(w, err)
+		return
+	}
+	if !st.Installed || st.View == nil {
+		failErr(w, conflict("The map isn't set up for this world yet"))
+		return
+	}
+	if running, err := a.serverRunning(id); err != nil || !running {
+		failErr(w, conflict("Start the server first: the map is only drawn while it runs"))
+		return
+	}
+	a.mu.Lock()
+	last := a.mapRefreshed[id]
+	fresh := time.Since(last) < mapRefreshEvery
+	if !fresh {
+		a.mapRefreshed[id] = time.Now()
+	}
+	a.mu.Unlock()
+	if fresh {
+		reply(w, http.StatusOK, map[string]bool{"started": false})
+		return
+	}
+	send := a.rcon
+	if a.consoleSend != nil {
+		send = a.consoleSend
+	}
+	fail := func() {
+		a.mu.Lock()
+		a.mapRefreshed[id] = last
+		a.mu.Unlock()
+		failErr(w, conflict("The server didn't take the command yet. Wait until it has finished starting, then try again"))
+	}
+	if _, err := send(id, "save-all flush"); err != nil {
+		fail()
+		return
+	}
+	active, _ := a.activeWorld(id)
+	sent := false
+	for _, mapID := range a.worldMapIDs(id, active) {
+		// Only maps BlueMap has loaded: it keeps a folder for each of them.
+		if !mapName.MatchString(mapID) || !a.realDir(id, mapWebRoot+"/maps/"+mapID) {
+			continue
+		}
+		if _, err := send(id, "bluemap update "+mapID); err == nil {
+			sent = true
+		}
+	}
+	if !sent {
+		fail()
+		return
+	}
+	reply(w, http.StatusOK, map[string]bool{"started": true})
 }
 
 // ensureWorldMaps gives the world in use its own BlueMap maps. BlueMap writes its map settings

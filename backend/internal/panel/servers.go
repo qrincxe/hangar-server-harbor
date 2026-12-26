@@ -447,6 +447,7 @@ var proxyRules = []proxyRule{
 	{"DELETE", "worlds", "worlds", "world.delete"},
 	{"GET", "map/status", "worlds", ""},
 	{"POST", "map/accept", "worlds", "map.enable"},
+	{"POST", "map/refresh", "worlds", ""},
 	{"POST", "addons/upload", "", ""},
 	{"GET", "addons", "", ""},
 	{"DELETE", "addons", "", ""},
