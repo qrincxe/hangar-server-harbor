@@ -9,6 +9,7 @@ export const PERMISSIONS = [
   "plugins",
   "mods",
   "players",
+  "worlds",
   "backups",
   "schedules",
   "settings",
@@ -261,3 +262,38 @@ export interface Schedule {
 }
 
 export interface AddonUploadResult { uploaded: string[]; }
+
+export const WORLD_TYPES = ["normal", "flat", "large_biomes", "amplified"] as const;
+export type WorldType = (typeof WORLD_TYPES)[number];
+
+export interface World {
+  name: string;
+  active: boolean;
+  /** False until the server has started once with this world selected. */
+  generated: boolean;
+  size: number;
+  seed: string | null;
+  /** Only known for worlds created or regenerated from the panel. */
+  levelType: string | null;
+  dimensions: string[];
+  modifiedAt: string | null;
+}
+
+export interface WorldList {
+  active: string;
+  worlds: World[];
+}
+
+export interface WorldInput {
+  name: string;
+  seed: string;
+  levelType: WorldType;
+  structures: boolean;
+}
+
+export interface MapStatus {
+  supported: boolean;
+  installed: boolean;
+  accepted: boolean;
+  ready: boolean;
+}

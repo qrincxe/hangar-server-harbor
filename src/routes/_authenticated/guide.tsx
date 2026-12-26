@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import type { SolarIcon } from "@/components/icons";
-import { Archive, ArrowRight, Compass, Gamepad2, HardDrive, Keyboard, Puzzle, RefreshCw, Users } from "@/components/icons";
+import { Archive, ArrowRight, Compass, Gamepad2, Globe, HardDrive, Keyboard, Puzzle, RefreshCw, Users } from "@/components/icons";
 
 import { PageHeader } from "@/components/common";
 import { GettingStarted } from "@/components/getting-started";
@@ -56,6 +56,17 @@ const TOPICS: Topic[] = [
       <>
         Paper, Purpur and Spigot servers get a Plugins tab; Fabric, Forge, NeoForge and Quilt servers get a Mods tab. Search
         Modrinth or Hangar, pick a version that matches your server and install it. Restart the server to load it.
+      </>
+    ),
+  },
+  {
+    icon: Globe,
+    title: "Worlds and the live map",
+    body: (
+      <>
+        The Worlds tab lists every world in a server. Create a new one from a seed, switch the server between worlds or
+        regenerate one; the server must be stopped for that. The Map tab sets up BlueMap and then shows a 3D map of the
+        world right inside the panel.
       </>
     ),
   },

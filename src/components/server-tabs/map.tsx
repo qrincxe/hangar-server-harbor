@@ -1,0 +1,215 @@
+import { useRef } from "react";
+import type { ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+
+import { EmptyState, ErrorBlock, LoadingBlock, Section } from "@/components/common";
+import { Check, Download, Loader2, MapIcon, Maximize, Play, RefreshCw, ShieldCheck } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { LIVE, api, errorMessage } from "@/lib/api/client";
+import type { MapStatus, MarketVersion, Server } from "@/lib/api/types";
+import { SOFTWARE_INFO } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+/** BlueMap's project on Modrinth, the same source the Plugins and Mods tabs install from. */
+const BLUEMAP_PROJECT = "swbUV1cr";
+
+export function MapTab({ server }: { server: Server }) {
+  const qc = useQueryClient();
+  const base = `/servers/${server.id}`;
+  const status = useQuery({
+    queryKey: ["map-status", server.id],
+    queryFn: () => api.get<MapStatus>(`${base}/map/status`),
+    // While BlueMap is drawing its first map, keep checking until it is there.
+    refetchInterval: (q) => (q.state.data?.installed && q.state.data.accepted && !q.state.data.ready ? 10000 : false),
+  });
+
+  const kind = SOFTWARE_INFO[server.software]?.kind === "mods" ? "mod" : "plugin";
+  const canInstall = server.permissions.includes(kind === "mod" ? "mods" : "plugins");
+  const running = server.status === "running" || server.status === "starting";
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["map-status", server.id] });
+    void qc.invalidateQueries({ queryKey: ["addons", server.id] });
+    void qc.invalidateQueries({ queryKey: ["files", server.id] });
+  };
+
+  const install = useMutation({
+    mutationFn: async () => {
+      const versions = await api.get<MarketVersion[]>(`${base}/marketplace/versions?kind=${kind}&source=modrinth&projectId=${BLUEMAP_PROJECT}&compatible=1`);
+      const version = versions.find((v) => v.compatible && !v.externalUrl);
+      if (!version) throw new Error(`BlueMap has no release for ${SOFTWARE_INFO[server.software]?.label ?? server.software} ${server.version} yet.`);
+      return api.post<{ installed: string[] }>(`${base}/addons`, { kind, source: "modrinth", projectId: BLUEMAP_PROJECT, versionId: version.id, title: "BlueMap", force: false });
+    },
+    onSuccess: (res) => {
+      toast.success(`Installed ${res.installed.join(", ")}`);
+      refresh();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const accept = useMutation({
+    mutationFn: () => api.post<MapStatus>(`${base}/map/accept`),
+    onSuccess: (next) => {
+      qc.setQueryData(["map-status", server.id], next);
+      toast.success("Texture download allowed");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  const power = useMutation({
+    mutationFn: () => api.post(`${base}/power`, { action: running ? "restart" : "start" }),
+    onSuccess: () => {
+      toast.success(running ? "Restarting the server" : "Starting the server");
+      void qc.invalidateQueries({ queryKey: ["servers"] });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+
+  if (status.isPending) return <Section title="Live map"><LoadingBlock /></Section>;
+  if (status.isError) return <Section title="Live map"><ErrorBlock error={status.error} onRetry={() => void status.refetch()} /></Section>;
+  const st = status.data;
+
+  if (!st.supported)
+    return (
+      <Section title="Live map">
+        <EmptyState
+          icon={MapIcon}
+          title="The map needs a plugin or mod server"
+          description="The map is drawn by BlueMap, which runs on Paper, Purpur, Spigot, Fabric, Forge and NeoForge. Vanilla servers can't load it."
+        />
+      </Section>
+    );
+
+  if (st.ready) return <MapViewer server={server} />;
+
+  return (
+    <Section
+      title="Live map"
+      description="A 3D map of your world that you can explore in the browser, drawn by the free BlueMap add-on running inside your Minecraft server."
+    >
+      <ol className="space-y-3">
+        <Step
+          number={1}
+          title="Install BlueMap"
+          done={st.installed}
+          current={!st.installed}
+          body={
+            canInstall
+              ? `Adds the newest BlueMap release for ${SOFTWARE_INFO[server.software]?.label ?? server.software} ${server.version} from Modrinth to this server's ${kind === "mod" ? "mods" : "plugins"}.`
+              : `Ask someone who may manage ${kind === "mod" ? "mods" : "plugins"} on this server to install BlueMap.`
+          }
+          action={
+            canInstall ? (
+              <Button size="sm" disabled={install.isPending} onClick={() => install.mutate()}>
+                {install.isPending ? <Loader2 className="animate-spin" /> : <Download />} Install BlueMap
+              </Button>
+            ) : null
+          }
+        />
+        <Step
+          number={2}
+          title="Allow the texture download"
+          done={st.accepted}
+          current={st.installed && !st.accepted}
+          body="To draw blocks, BlueMap downloads Minecraft's own textures from Mojang once and keeps them on your server. Allowing this confirms that you accept Mojang's Minecraft EULA."
+          action={
+            <Button size="sm" disabled={accept.isPending} onClick={() => accept.mutate()}>
+              {accept.isPending ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Allow and continue
+            </Button>
+          }
+        />
+        <Step
+          number={3}
+          title={running ? "Restart the server" : "Start the server"}
+          done={false}
+          current={st.installed && st.accepted}
+          body="BlueMap starts drawing as soon as the server loads it. A new world shows up within a few minutes; a large one can take much longer. This page opens the map by itself once it is there."
+          action={
+            server.permissions.includes("power") ? (
+              <Button size="sm" disabled={power.isPending || server.status === "starting" || server.status === "installing"} onClick={() => power.mutate()}>
+                {power.isPending ? <Loader2 className="animate-spin" /> : running ? <RefreshCw /> : <Play />} {running ? "Restart server" : "Start server"}
+              </Button>
+            ) : null
+          }
+        />
+      </ol>
+      {!LIVE ? (
+        <p className="mt-4 rounded-lg border border-dashed px-3 py-2.5 text-xs text-muted-foreground">
+          Demo preview: no Minecraft server runs here, so no map is drawn. On your installed panel the map appears on this page.
+        </p>
+      ) : null}
+    </Section>
+  );
+}
+
+function Step({ number, title, body, done, current, action }: { number: number; title: string; body: string; done: boolean; current: boolean; action: ReactNode }) {
+  return (
+    <li
+      aria-current={current ? "step" : undefined}
+      className={cn("grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-lg border bg-surface p-4 transition-opacity", !done && !current && "opacity-55")}
+    >
+      <span className={cn("grid size-7 shrink-0 place-items-center rounded-full border text-xs font-medium", done ? "border-primary bg-primary text-primary-foreground" : current ? "border-primary text-primary" : "text-muted-foreground")}>
+        {done ? <Check className="size-4" aria-label="Done" /> : number}
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{title}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{body}</p>
+        {current && action ? <div className="mt-3">{action}</div> : null}
+      </div>
+    </li>
+  );
+}
+
+function MapViewer({ server }: { server: Server }) {
+  const frame = useRef<HTMLDivElement>(null);
+  // The map opens through a short-lived private link, so each visit asks for a fresh one.
+  const session = useQuery({
+    queryKey: ["map-session", server.id],
+    queryFn: () => api.post<{ url: string }>(`/servers/${server.id}/map/session`),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+  return (
+    <Section
+      title="Live map"
+      description="Drag to move, scroll to zoom, right-drag to rotate. BlueMap keeps the map up to date while the server runs."
+      actions={
+        <>
+          <Button variant="outline" size="sm" disabled={session.isFetching} onClick={() => void session.refetch()}>
+            {session.isFetching ? <Loader2 className="animate-spin" /> : <RefreshCw />} Reload
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!session.data}
+            onClick={() => {
+              frame.current?.requestFullscreen().catch(() => toast.error("Your browser didn't allow full screen"));
+            }}
+          >
+            <Maximize /> Full screen
+          </Button>
+        </>
+      }
+    >
+      {session.isPending ? (
+        <LoadingBlock label="Opening the map…" />
+      ) : session.isError ? (
+        <ErrorBlock error={session.error} onRetry={() => void session.refetch()} />
+      ) : (
+        <div ref={frame} className="overflow-hidden rounded-lg border bg-black [&:fullscreen>iframe]:h-screen">
+          {/* The map's files live in the server folder, so the page is kept away from the panel's login: no same-origin access. */}
+          <iframe
+            key={session.dataUpdatedAt}
+            src={session.data.url}
+            title={`Live map of ${server.name}`}
+            sandbox="allow-scripts allow-pointer-lock"
+            referrerPolicy="no-referrer"
+            className="block h-[70dvh] min-h-[420px] w-full border-0"
+          />
+        </div>
+      )}
+      <p className="mt-3 text-xs text-muted-foreground">If the map stops loading after a long break, press Reload to open it again.</p>
+    </Section>
+  );
+}

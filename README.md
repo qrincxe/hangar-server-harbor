@@ -47,7 +47,7 @@ VPS to get automatic HTTPS. Put a Paper Hangar key in `HANGAR_API_TOKEN`; Modrin
 | `src/` | Web UI (React, TypeScript, Tailwind, shadcn/ui) |
 | `backend/cmd/minepanel` | Panel service: REST API, auth, schedules (Go, PostgreSQL) |
 | `backend/cmd/minepanel-agent` | Node agent for extra machines (Go) |
-| `backend/internal/agent` | Docker isolation, files, console, backups, add-on installs |
+| `backend/internal/agent` | Docker isolation, files, console, worlds, live map files, backups, add-on installs |
 | `installer/` | install / update / repair / uninstall scripts and Docker build files |
 | `docs/` | Architecture, API, connecting nodes, feature status |
 

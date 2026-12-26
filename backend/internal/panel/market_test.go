@@ -52,3 +52,18 @@ func TestAddonUploadPermission(t *testing.T) {
 		t.Fatal("plugin upload needs only plugin permission, not general Files access")
 	}
 }
+
+func TestModrinthVersionsCompatibleFilter(t *testing.T) {
+	original := marketClient
+	defer func() { marketClient = original }()
+	marketClient = &http.Client{Transport: marketTransport(func(r *http.Request) (*http.Response, error) {
+		q := r.URL.Query()
+		if !strings.Contains(q.Get("loaders"), `"fabric"`) || q.Get("game_versions") != `["1.20.1"]` {
+			t.Errorf("expected the server's loader and game version as filters, got %s", r.URL.RawQuery)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`[]`)), Header: make(http.Header)}, nil
+	})}
+	if _, err := (&App{}).modrinthVersions(context.Background(), &serverRow{Software: "fabric", Version: "1.20.1"}, "swbUV1cr", true); err != nil {
+		t.Fatal(err)
+	}
+}

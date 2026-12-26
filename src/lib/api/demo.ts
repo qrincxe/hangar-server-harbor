@@ -4,6 +4,7 @@
 
 import { ApiError, type ConsoleHandle, type ConsoleState } from "./client";
 import { validateAddonFile } from "../addon-upload";
+import { randomSeed, seedError, worldNameError } from "../worlds";
 import { javaFor } from "../format";
 import type {
   AuditEntry,
@@ -13,6 +14,7 @@ import type {
   FileEntry,
   InstalledAddon,
   MarketProject,
+  MapStatus,
   MarketVersion,
   MetricPoint,
   NodeInfo,
@@ -23,7 +25,9 @@ import type {
   Status,
   User,
   VersionList,
+  WorldList,
 } from "./types";
+import { WORLD_TYPES } from "./types";
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -40,6 +44,7 @@ const ALL = [
   "plugins",
   "mods",
   "players",
+  "worlds",
   "backups",
   "schedules",
   "settings",
@@ -323,6 +328,47 @@ function fakeUuid(name: string): string {
   return `${hex}-0000-4000-8000-${hex}${hex.slice(0, 4)}`;
 }
 
+interface DemoWorld {
+  name: string;
+  generated: boolean;
+  seed: string;
+  levelType: string | null;
+  size: number;
+  modifiedAt: string | null;
+}
+const worlds: Record<string, { active: string; list: DemoWorld[] }> = {};
+const mapAccepted = new Set<string>();
+function worldsFor(id: string) {
+  return (worlds[id] ??= {
+    active: "world",
+    list: [{ name: "world", generated: true, seed: "-4172144997902289642", levelType: null, size: 1.1 * GB, modifiedAt: ago(12) }],
+  });
+}
+function worldList(id: string): WorldList {
+  const w = worldsFor(id);
+  return {
+    active: w.active,
+    worlds: w.list
+      .map((x) => ({
+        name: x.name,
+        active: x.name === w.active,
+        generated: x.generated,
+        size: x.generated ? x.size : 0,
+        seed: x.seed,
+        levelType: x.levelType,
+        dimensions: x.generated ? ["overworld", "nether", "end"] : [],
+        modifiedAt: x.generated ? x.modifiedAt : null,
+      }))
+      .sort((a, z) => Number(z.active) - Number(a.active) || a.name.toLowerCase().localeCompare(z.name.toLowerCase())),
+  };
+}
+function demoMapStatus(s: DemoServer): MapStatus {
+  const supported = s.software !== "vanilla";
+  const installed = ["plugin", "mod"].some((k) => (addons[`${s.id}:${k}`] ?? []).some((a) => a.file.toLowerCase().includes("bluemap")));
+  // No Minecraft server runs behind the demo, so a map is never drawn here.
+  return { supported, installed, accepted: mapAccepted.has(s.id), ready: false };
+}
+
 function need<T>(value: T | undefined): T {
   if (value === undefined) throw new ApiError(404, "Not found");
   return value;
@@ -370,8 +416,11 @@ async function modrinthSearch(s: DemoServer, kind: string, q: string, offset: nu
   }));
 }
 
-async function modrinthVersions(s: DemoServer, projectId: string): Promise<MarketVersion[]> {
-  const res = await fetch(`${MODRINTH}/project/${encodeURIComponent(projectId)}/version`);
+async function modrinthVersions(s: DemoServer, projectId: string, onlyCompatible = false): Promise<MarketVersion[]> {
+  const filter = onlyCompatible
+    ? `?loaders=${encodeURIComponent(JSON.stringify(loadersFor(s)))}&game_versions=${encodeURIComponent(JSON.stringify([s.version]))}`
+    : "";
+  const res = await fetch(`${MODRINTH}/project/${encodeURIComponent(projectId)}/version${filter}`);
   if (!res.ok) throw new ApiError(502, "Modrinth is not responding right now");
   const json = (await res.json()) as {
     id: string;
@@ -546,6 +595,10 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
     if (sub === "power") {
       const action = str("action");
       if (action === "start" || action === "restart") {
+        // Minecraft builds the selected world the first time it starts with it.
+        const w = worldsFor(s.id);
+        const current = w.list.find((x) => x.name === w.active);
+        if (current && !current.generated) Object.assign(current, { generated: true, size: 48 * MB, modifiedAt: now() });
         s.status = "starting";
         setTimeout(() => (s.status = "running"), 2500);
       } else {
@@ -579,6 +632,73 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
       log(`player.${action}`, s.name, player);
       return { ok: true };
     }
+    if (sub === "worlds" || sub === "worlds/activate" || sub === "worlds/regenerate") {
+      const w = worldsFor(s.id);
+      if (method === "GET") return worldList(s.id);
+      const stopped = () => {
+        if (s.status !== "stopped" && s.status !== "crashed") throw new ApiError(409, "Stop the server before changing its worlds");
+      };
+      const plan = () => {
+        const levelType = str("levelType") || "normal";
+        if (!(WORLD_TYPES as readonly string[]).includes(levelType)) throw new ApiError(400, "Choose a supported world type");
+        const problem = seedError(str("seed"));
+        if (problem) throw new ApiError(400, problem);
+        return { seed: str("seed") || randomSeed(), levelType };
+      };
+      const select = (name: string) => {
+        w.active = name;
+        (props[s.id] ??= defaultProps())["level-name"] = name;
+      };
+      if (method === "DELETE") {
+        const name = query.get("name") ?? "";
+        need(w.list.find((x) => x.name === name));
+        if (name === w.active) throw new ApiError(409, "Switch the server to another world before deleting this one");
+        stopped();
+        w.list = w.list.filter((x) => x.name !== name);
+        const fs = fsFor(s.id);
+        for (const p of Object.keys(fs)) if (p === name || p.startsWith(`${name}/`)) delete fs[p];
+        log("world.delete", s.name, name);
+        return worldList(s.id);
+      }
+      const name = str("name");
+      if (sub === "worlds") {
+        const problem = worldNameError(name);
+        if (problem) throw new ApiError(400, problem);
+        const lower = name.toLowerCase();
+        const taken = w.list.some((x) => x.name.toLowerCase() === lower) || Object.keys(fsFor(s.id)).some((p) => !p.includes("/") && p.toLowerCase() === lower);
+        if (taken) throw new ApiError(409, "Something in the server folder already uses that name");
+        const next = plan();
+        if (b["activate"] === true) stopped();
+        w.list.push({ name, generated: false, ...next, size: 0, modifiedAt: null });
+        if (b["activate"] === true) select(name);
+        log("world.create", s.name, name);
+        return worldList(s.id);
+      }
+      const world = need(w.list.find((x) => x.name === name));
+      if (sub === "worlds/activate") {
+        stopped();
+        select(name);
+        log("world.switch", s.name, name);
+        return worldList(s.id);
+      }
+      const next = plan();
+      stopped();
+      if (b["backup"] === true) {
+        (backups[s.id] ??= []).unshift({ name: `backup-before-regenerate-${Date.now()}.tar.gz`, size: 1.1 * GB, createdAt: now() });
+      }
+      Object.assign(world, { ...next, generated: false, size: 0, modifiedAt: null });
+      log("world.regenerate", s.name, name);
+      return worldList(s.id);
+    }
+    if (sub === "map/status") return demoMapStatus(s);
+    if (sub === "map/accept") {
+      if (!demoMapStatus(s).supported) throw new ApiError(400, "BlueMap needs a server that supports plugins or mods");
+      mapAccepted.add(s.id);
+      log("map.enable", s.name);
+      return demoMapStatus(s);
+    }
+    if (sub === "map/session")
+      throw new ApiError(503, "The live map is drawn by a real Minecraft server, so it only appears on your installed panel");
     if (sub.startsWith("files")) return demoFiles(s, method, sub, query, b, body);
     if (sub === "backups" || sub === "backups/restore") {
       const list = (backups[s.id] ??= []);
@@ -625,7 +745,7 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
       return modrinthSearch(s, query.get("kind") ?? "plugin", query.get("q") ?? "", Math.max(0, Number.parseInt(query.get("offset") ?? "0", 10) || 0));
     }
     if (sub === "marketplace/versions") {
-      return modrinthVersions(s, query.get("projectId") ?? "");
+      return modrinthVersions(s, query.get("projectId") ?? "", query.get("compatible") === "1");
     }
     if (sub === "addons/updates") return [];
     if (sub === "addons/upload" && method === "POST" && body instanceof FormData) {
@@ -655,7 +775,8 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
         return { ok: true };
       }
       if (method === "POST") {
-        const versions = await modrinthVersions(s, str("projectId"));
+        const listed = await modrinthVersions(s, str("projectId"));
+        const versions = listed.some((x) => x.id === str("versionId")) ? listed : await modrinthVersions(s, str("projectId"), true);
         const v = need(versions.find((x) => x.id === str("versionId")));
         if (!v.compatible && b["force"] !== true)
           throw new ApiError(409, `This version does not list support for ${s.software} ${s.version}`);

@@ -50,3 +50,5 @@ use the editor.
 - Use the bundled Solar icon adapters in `src/components/icons.tsx`, not remote icon-name lookups. Why: SSR and self-hosted panels must show icons without network-loading flashes.
 
 - Minecraft pixel art (account faces, block tiles) is drawn in code in `src/components/pixel-art.tsx`; real player skins are fetched only when `LIVE`. Why: the demo must not send made-up names to an outside site, and a self-hosted panel must still show avatars offline.
+
+- The BlueMap viewer is served only through `backend/internal/panel/mapview.go`: a short-lived link without the session cookie, every response sandboxed, and the iframe without `allow-same-origin`. Why: map files live in the server folder, so a planted script must never run with the panel's login.

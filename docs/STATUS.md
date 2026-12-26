@@ -37,6 +37,10 @@ self-hosted build is simulated: unbuilt features are simply absent from the UI.
 
 ## Not verified in the build environment
 
+World management and the BlueMap live map are covered by unit tests only: creating and
+regenerating worlds on a real server, and BlueMap drawing and serving a real map, have not
+been run yet.
+
 The panel and agent were compiled, unit-tested and exercised end to end against a real
 PostgreSQL database (setup, sign-in, permissions, files, plugin search and install from
 Modrinth and Hangar, backups, schedules, console connection). The environment had no Docker,

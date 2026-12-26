@@ -2,8 +2,8 @@ package agent
 
 import (
 	"bufio"
-	"context"
 	"compress/gzip"
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"

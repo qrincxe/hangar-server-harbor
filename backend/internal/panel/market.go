@@ -459,7 +459,9 @@ func (a *App) handleMarketVersions(w http.ResponseWriter, r *http.Request, u *Us
 	if !found {
 		return
 	}
-	out, err := a.versionsOf(r.Context(), s, q.Get("source"), q.Get("projectId"), false)
+	// compatible=1 asks the source itself for matching releases, so a project with a long
+	// release history (BlueMap) still finds the one for this server.
+	out, err := a.versionsOf(r.Context(), s, q.Get("source"), q.Get("projectId"), q.Get("compatible") == "1")
 	if err != nil {
 		failErr(w, err)
 		return

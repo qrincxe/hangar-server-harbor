@@ -9,11 +9,13 @@ import { AddonsTab } from "@/components/server-tabs/addons";
 import { BackupsTab } from "@/components/server-tabs/backups";
 import { ConsoleTab } from "@/components/server-tabs/console";
 import { FilesTab } from "@/components/server-tabs/files";
+import { MapTab } from "@/components/server-tabs/map";
 import { OverviewTab } from "@/components/server-tabs/overview";
 import { PlayersTab } from "@/components/server-tabs/players";
 import { PropertiesTab } from "@/components/server-tabs/properties";
 import { SchedulesTab } from "@/components/server-tabs/schedules";
 import { SettingsTab } from "@/components/server-tabs/settings";
+import { WorldsTab } from "@/components/server-tabs/worlds";
 import { useServer } from "@/hooks/use-panel";
 import type { Permission, Server } from "@/lib/api/types";
 import { SOFTWARE_INFO } from "@/lib/format";
@@ -24,9 +26,9 @@ export const Route = createFileRoute("/_authenticated/servers/$serverId")({
   head: () => ({
     meta: [
       { title: "Server — MinePanel" },
-      { name: "description", content: "Manage a Minecraft server: console, files, players, plugins, backups and settings." },
+      { name: "description", content: "Manage a Minecraft server: console, files, players, plugins, worlds, live map, backups and settings." },
       { property: "og:title", content: "Server — MinePanel" },
-      { property: "og:description", content: "Manage a Minecraft server: console, files, players, plugins, backups and settings." },
+      { property: "og:description", content: "Manage a Minecraft server: console, files, players, plugins, worlds, live map, backups and settings." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -52,6 +54,8 @@ function tabsFor(server: Server): TabDef[] {
   if (kind === "plugins") tabs.push({ id: "plugins", label: "Plugins", permission: "plugins" });
   if (kind === "mods") tabs.push({ id: "mods", label: "Mods", permission: "mods" });
   tabs.push(
+    { id: "worlds", label: "Worlds", permission: "worlds" },
+    { id: "map", label: "Map", permission: "worlds" },
     { id: "backups", label: "Backups", permission: "backups" },
     { id: "schedules", label: "Schedules", permission: "schedules" },
     { id: "settings", label: "Settings", permission: "settings" },
@@ -117,6 +121,8 @@ function ServerView({ server: s, tab }: { server: Server; tab: string | undefine
       {active === "properties" ? <PropertiesTab server={s} /> : null}
       {active === "plugins" ? <AddonsTab server={s} kind="plugin" /> : null}
       {active === "mods" ? <AddonsTab server={s} kind="mod" /> : null}
+      {active === "worlds" ? <WorldsTab server={s} /> : null}
+      {active === "map" ? <MapTab server={s} /> : null}
       {active === "backups" ? <BackupsTab server={s} /> : null}
       {active === "schedules" ? <SchedulesTab server={s} /> : null}
       {active === "settings" ? <SettingsTab key={s.id} server={s} /> : null}
