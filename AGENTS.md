@@ -52,3 +52,5 @@ use the editor.
 - Minecraft pixel art (account faces, block tiles) is drawn in code in `src/components/pixel-art.tsx`; real player skins are fetched only when `LIVE`. Why: the demo must not send made-up names to an outside site, and a self-hosted panel must still show avatars offline.
 
 - The BlueMap viewer is served only through `backend/internal/panel/mapview.go`: a short-lived link without the session cookie, every response sandboxed, and the iframe without `allow-same-origin`. Why: map files live in the server folder, so a planted script must never run with the panel's login.
+
+- Whatever changes the world in use (`level-name`) or starts a server calls the agent's `ensureWorldMaps`; world regenerate and delete touch only that world's BlueMap maps. Why: BlueMap writes its map settings once and never adds a map for a world chosen later.

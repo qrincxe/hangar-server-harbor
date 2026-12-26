@@ -75,37 +75,22 @@ func (a *Agent) mapFocus(id string) (int, *mapView) {
 		return 0, nil
 	}
 	active, _ := a.activeWorld(id)
-	chosen := ""
+	listed := map[string]bool{}
 	for _, m := range root.Maps {
-		if !mapName.MatchString(m) {
-			continue
-		}
-		if m == active {
-			chosen = m
-			break
+		listed[m] = mapName.MatchString(m)
+	}
+	// What a map's settings say decides which world it shows: a map can be named after one
+	// world and draw another. Only a map without settings is matched by its name.
+	chosen, described := "", map[string]bool{}
+	_, configs := a.mapConfigs(id)
+	for _, c := range configs {
+		described[c.id] = true
+		if chosen == "" && listed[c.id] && c.world == active && c.dimension == "minecraft:overworld" {
+			chosen = c.id
 		}
 	}
-	// A custom map id can differ from the world folder. Only accept it when its
-	// BlueMap config explicitly identifies the active overworld, never by list order.
-	if chosen == "" {
-		spec, err := a.loadSpec(id)
-		if err == nil {
-			_, config := mapLayout(spec.Software)
-			for _, m := range root.Maps {
-				if !mapName.MatchString(m) || config == "" {
-					continue
-				}
-				p, err := a.resolve(id, filepath.ToSlash(filepath.Join(filepath.Dir(config), "maps", m+".conf")))
-				if err != nil {
-					continue
-				}
-				raw, err := os.ReadFile(p)
-				if err == nil && mapConfigValue(raw, "world") == active && mapConfigValue(raw, "dimension") == "minecraft:overworld" {
-					chosen = m
-					break
-				}
-			}
-		}
+	if chosen == "" && listed[active] && !described[active] {
+		chosen = active
 	}
 	if chosen == "" {
 		return 0, nil
@@ -212,6 +197,94 @@ var (
 	mapTitleLine = regexp.MustCompile(`(?m)^name\s*[:=].*$`)
 )
 
+// mapConfig is one of BlueMap's map settings files: the map's id is the file name.
+type mapConfig struct {
+	id, world, dimension string
+	raw                  []byte
+}
+
+// mapConfigs reads BlueMap's map settings of a server, and says which folder holds them.
+func (a *Agent) mapConfigs(id string) (string, []mapConfig) {
+	spec, err := a.loadSpec(id)
+	if err != nil {
+		return "", nil
+	}
+	_, config := mapLayout(spec.Software)
+	if config == "" {
+		return "", nil
+	}
+	dirRel := filepath.ToSlash(filepath.Join(filepath.Dir(config), "maps"))
+	dir, err := a.resolve(id, dirRel)
+	if err != nil {
+		return dirRel, nil
+	}
+	entries, _ := os.ReadDir(dir)
+	found := []mapConfig{}
+	for _, e := range entries {
+		mapID := strings.TrimSuffix(e.Name(), ".conf")
+		if e.IsDir() || mapID == e.Name() || !mapName.MatchString(mapID) {
+			continue
+		}
+		p, err := a.resolve(id, dirRel+"/"+e.Name())
+		if err != nil {
+			continue
+		}
+		c := mapConfig{id: mapID}
+		if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() && info.Size() <= 1<<20 {
+			if raw, err := os.ReadFile(p); err == nil {
+				c.raw, c.world, c.dimension = raw, mapConfigValue(raw, "world"), mapConfigValue(raw, "dimension")
+			}
+		}
+		found = append(found, c)
+	}
+	return dirRel, found
+}
+
+// worldMapIDs lists the BlueMap maps that draw one world, all its dimensions included.
+func (a *Agent) worldMapIDs(id, name string) []string {
+	folders := map[string]bool{name: true}
+	// Only plugin servers keep the Nether and the End in folders beside the world.
+	if spec, err := a.loadSpec(id); err == nil && spec.Software != "" {
+		if jarDir, _ := mapLayout(spec.Software); jarDir != "mods" {
+			for _, suffix := range dimensionSuffixes {
+				folders[name+suffix] = true
+			}
+		}
+	}
+	_, found := a.mapConfigs(id)
+	ids, described := []string{}, map[string]bool{}
+	for _, c := range found {
+		described[c.id] = true
+		if folders[c.world] {
+			ids = append(ids, c.id)
+		}
+	}
+	// Without a settings file, BlueMap's own naming applies: the map is called like the folder.
+	for folder := range folders {
+		if !described[folder] && mapName.MatchString(folder) {
+			ids = append(ids, folder)
+		}
+	}
+	return ids
+}
+
+// removeWorldMaps drops what BlueMap drew for a world, and with forget also its map settings,
+// so a deleted world does not stay in the map list. Other worlds' maps are never touched.
+func (a *Agent) removeWorldMaps(id, name string, forget bool) {
+	dirRel, _ := a.mapConfigs(id)
+	for _, mapID := range a.worldMapIDs(id, name) {
+		if p, err := a.resolve(id, mapWebRoot+"/maps/"+mapID); err == nil {
+			_ = os.RemoveAll(p)
+		}
+		if !forget || dirRel == "" {
+			continue
+		}
+		if p, err := a.resolve(id, dirRel+"/"+mapID+".conf"); err == nil {
+			_ = os.Remove(p)
+		}
+	}
+}
+
 // ensureWorldMaps gives the world in use its own BlueMap maps. BlueMap writes its map settings
 // once, for the worlds that exist on its first start, and never adds one for a world chosen
 // later: it would keep drawing the old world forever. Existing maps are left untouched.
@@ -224,35 +297,10 @@ func (a *Agent) ensureWorldMaps(id string) {
 	if config == "" {
 		return
 	}
-	dirRel := filepath.ToSlash(filepath.Join(filepath.Dir(config), "maps"))
-	dir, err := a.resolve(id, dirRel)
-	if err != nil {
-		return
-	}
-	entries, _ := os.ReadDir(dir)
-	type existing struct {
-		world, dimension string
-		raw              []byte
-	}
-	found, taken := []existing{}, map[string]bool{}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".conf") {
-			continue
-		}
-		taken[strings.ToLower(strings.TrimSuffix(e.Name(), ".conf"))] = true
-		p, err := a.resolve(id, dirRel+"/"+e.Name())
-		if err != nil {
-			continue
-		}
-		info, err := os.Lstat(p)
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 1<<20 {
-			continue
-		}
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			continue
-		}
-		found = append(found, existing{mapConfigValue(raw, "world"), mapConfigValue(raw, "dimension"), raw})
+	dirRel, found := a.mapConfigs(id)
+	taken := map[string]bool{}
+	for _, f := range found {
+		taken[strings.ToLower(f.id)] = true
 	}
 	// With no map settings at all, BlueMap writes them itself for the worlds it finds.
 	if len(found) == 0 {

@@ -279,7 +279,11 @@ func (a *Agent) selectWorld(id, name string) error {
 		values["level-type"] = levelTypeValue(spec.Version, plan.LevelType)
 		values["generate-structures"] = strconv.FormatBool(plan.Structures)
 	}
-	return writeProperties(a.propsPath(id), values)
+	if err := writeProperties(a.propsPath(id), values); err != nil {
+		return err
+	}
+	a.ensureWorldMaps(id)
+	return nil
 }
 
 type worldRequest struct {
@@ -443,7 +447,7 @@ func (a *Agent) handleWorldRegenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The drawn map shows the old terrain; BlueMap redraws it on the next start.
-	_ = os.RemoveAll(filepath.Join(a.dataDir(id), mapWebRoot, "maps"))
+	a.removeWorldMaps(id, in.Name, false)
 	plans := a.loadWorldPlans(id)
 	plans[in.Name] = plan
 	if err := a.saveWorldPlans(id, plans); err != nil {
@@ -478,6 +482,7 @@ func (a *Agent) handleWorldDelete(w http.ResponseWriter, r *http.Request) {
 		failErr(w, err)
 		return
 	}
+	a.removeWorldMaps(id, name, true)
 	plans := a.loadWorldPlans(id)
 	delete(plans, name)
 	if err := a.saveWorldPlans(id, plans); err != nil {

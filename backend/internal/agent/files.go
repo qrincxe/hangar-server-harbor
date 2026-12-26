@@ -157,6 +157,9 @@ func (a *Agent) handleFileWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own(p)
+	if a.relPath(r.PathValue("id"), p) == "server.properties" {
+		a.ensureWorldMaps(r.PathValue("id"))
+	}
 	ok(w)
 }
 

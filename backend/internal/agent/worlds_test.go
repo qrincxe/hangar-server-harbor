@@ -216,7 +216,7 @@ func TestWorldSwitchRegenerateDelete(t *testing.T) {
 	if regenerated.Generated || *regenerated.Seed != "99887766" || !regenerated.Active {
 		t.Fatalf("regenerated world wrong: %+v", regenerated)
 	}
-	for _, gone := range []string{"world", "world_nether", filepath.Join(mapWebRoot, "maps")} {
+	for _, gone := range []string{"world", "world_nether", filepath.Join(mapWebRoot, "maps", "world")} {
 		if _, err := os.Stat(filepath.Join(a.dataDir(testID), gone)); !os.IsNotExist(err) {
 			t.Fatalf("%s should have been removed", gone)
 		}
@@ -507,5 +507,100 @@ func TestWorldInUseGetsItsOwnMaps(t *testing.T) {
 				t.Fatalf("status: %+v %v", st, err)
 			}
 		})
+	}
+}
+
+func TestWorldChangesOnlyTouchTheirOwnMaps(t *testing.T) {
+	a, _ := worldAgent(t, "paper", "1.21.4")
+	data := a.dataDir(testID)
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(data, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exists := func(rel string) bool {
+		_, err := os.Stat(filepath.Join(data, rel))
+		return err == nil
+	}
+	makeWorld(t, a, "world", 1)
+	makeWorld(t, a, "survival", 2)
+	write("server.properties", "level-name=world\n")
+	conf := func(world, dimension string) string {
+		return "world: \"" + world + "\"\ndimension: \"" + dimension + "\"\nname: \"x\"\n"
+	}
+	write("plugins/BlueMap/maps/world.conf", conf("world", "minecraft:overworld"))
+	write("plugins/BlueMap/maps/world_nether.conf", conf("world_nether", "minecraft:the_nether"))
+	for _, m := range []string{"world", "world_nether", "survival", "survival_nether"} {
+		write(mapWebRoot+"/maps/"+m+"/tiles/0/x0/z0.prbm.gz", "tile")
+	}
+	write(mapWebRoot+"/index.html", "<html></html>")
+
+	// Switching on the Worlds page prepares the new world's maps straight away.
+	if code, _ := call(t, a, "POST", "/worlds/activate", `{"name":"survival"}`); code != 200 {
+		t.Fatalf("switch: %d", code)
+	}
+	if !exists("plugins/BlueMap/maps/survival.conf") || !exists("plugins/BlueMap/maps/survival_nether.conf") {
+		t.Fatal("the selected world got no maps")
+	}
+
+	// A map named after the world in use, but drawing another one, is never opened for it.
+	write("plugins/BlueMap/maps/survival.conf", conf("elsewhere", "minecraft:overworld"))
+	write(mapWebRoot+"/settings.json", `{"maps":["world","survival"]}`)
+	if st, _ := a.mapStatus(testID); st.Ready || st.View != nil {
+		t.Fatalf("opened a map of another world: %+v", st.View)
+	}
+	write("plugins/BlueMap/maps/survival.conf", conf("survival", "minecraft:overworld"))
+
+	// Regenerating a world redraws its own maps only.
+	if code, _ := call(t, a, "POST", "/worlds/regenerate", `{"name":"survival","seed":"7"}`); code != 200 {
+		t.Fatalf("regenerate: %d", code)
+	}
+	if exists(mapWebRoot+"/maps/survival") || exists(mapWebRoot+"/maps/survival_nether") {
+		t.Fatal("the regenerated world's old drawing stayed")
+	}
+	if !exists(mapWebRoot+"/maps/world/tiles/0/x0/z0.prbm.gz") || !exists(mapWebRoot+"/maps/world_nether") {
+		t.Fatal("regenerating one world wiped another world's map")
+	}
+	if !exists("plugins/BlueMap/maps/survival.conf") {
+		t.Fatal("the regenerated world must keep its map settings")
+	}
+
+	// Deleting a world removes its maps from BlueMap, and nothing else.
+	if code, _ := call(t, a, "DELETE", "/worlds?name=world", ""); code != 200 {
+		t.Fatalf("delete: %d", code)
+	}
+	if exists(mapWebRoot+"/maps/world") || exists(mapWebRoot+"/maps/world_nether") || exists("plugins/BlueMap/maps/world.conf") || exists("plugins/BlueMap/maps/world_nether.conf") {
+		t.Fatal("the deleted world's maps stayed")
+	}
+	if !exists("plugins/BlueMap/maps/survival.conf") || !exists("plugins/BlueMap/maps/survival_nether.conf") {
+		t.Fatal("deleting one world removed another world's map settings")
+	}
+}
+
+func TestWorldChosenInSettingsOrFilesGetsMaps(t *testing.T) {
+	a, _ := worldAgent(t, "paper", "1.21.4")
+	data := a.dataDir(testID)
+	if err := os.MkdirAll(filepath.Join(data, "plugins/BlueMap/maps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "plugins/BlueMap/maps/world.conf"), []byte("world: \"world\"\ndimension: \"minecraft:overworld\"\nname: \"x\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := call(t, a, "PUT", "/properties", `{"level-name":"viaSettings"}`); code != 200 {
+		t.Fatalf("settings: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(data, "plugins/BlueMap/maps/viaSettings.conf")); err != nil {
+		t.Fatal("a world chosen in the settings got no map", err)
+	}
+	if code, _ := call(t, a, "PUT", "/files/content", `{"path":"server.properties","content":"level-name=viaFiles\n"}`); code != 200 {
+		t.Fatalf("files: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(data, "plugins/BlueMap/maps/viaFiles.conf")); err != nil {
+		t.Fatal("a world chosen by editing the file got no map", err)
 	}
 }

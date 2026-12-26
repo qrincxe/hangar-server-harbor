@@ -87,6 +87,8 @@ func (a *Agent) handlePropsPut(w http.ResponseWriter, r *http.Request) {
 		failErr(w, err)
 		return
 	}
+	// The world may have been changed here instead of on the Worlds page.
+	a.ensureWorldMaps(r.PathValue("id"))
 	props, _ := readProperties(path)
 	reply(w, http.StatusOK, props)
 }
