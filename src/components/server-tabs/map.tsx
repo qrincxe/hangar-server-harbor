@@ -168,7 +168,7 @@ export function MapTab({ server }: { server: Server }) {
           title={running ? "Restart the server" : "Start the server"}
           done={false}
           current={st.installed && st.accepted}
-          body="BlueMap starts drawing as soon as the server loads it. A new world shows up within a few minutes; a large one can take much longer. This page opens the map by itself once it is there."
+          body="BlueMap starts drawing as soon as the server loads it. A new world shows up once someone has joined it; a large one can take much longer. This page opens the map by itself once it is there."
           action={
             server.permissions.includes("power") ? (
               <Button variant={running ? "power-restart" : "power-start"} size="sm" disabled={power.isPending || server.status === "starting" || server.status === "installing"} onClick={() => power.mutate()}>
@@ -244,12 +244,22 @@ function MapViewer({ server, status, notice }: { server: Server; status: MapStat
     },
   });
   const update = catchUp.mutate;
+  const updateQuietly = catchUp.mutateAsync;
   useEffect(() => {
     if (!running) return;
-    update(false);
-    const timer = window.setInterval(() => update(false), 180000);
-    return () => window.clearInterval(timer);
-  }, [running, server.id, status.activeWorld, update]);
+    let timer = 0;
+    let stopped = false;
+    // A server that is still starting can't take the request yet, so that is tried again soon.
+    const tick = () =>
+      void updateQuietly(false).then(() => 180000, () => 30000).then((wait) => {
+        if (!stopped) timer = window.setTimeout(tick, wait);
+      });
+    tick();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [running, server.id, status.activeWorld, updateQuietly]);
 
   // The map opens the moment its first pieces exist, while BlueMap is still drawing the rest.
   // Open it once more shortly after, so the whole area shows without anyone pressing Reload.
