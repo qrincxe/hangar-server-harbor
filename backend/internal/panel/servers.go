@@ -256,13 +256,7 @@ func (a *App) handleServersCreate(w http.ResponseWriter, r *http.Request, u *Use
 		failErr(w, err)
 		return
 	}
-	props := map[string]string{}
-	for _, k := range []string{"motd", "gamemode", "difficulty", "pvp", "online-mode", "view-distance", "simulation-distance", "white-list"} {
-		if v, found := in.Properties[k]; found {
-			props[k] = v
-		}
-	}
-	props["max-players"] = fmt.Sprint(s.MaxPlayers)
+	props := initialServerProperties(in.Properties, s.MaxPlayers)
 	if err := a.agentCall(ctx, n, "PUT", "/v1/servers/"+s.ID, s.spec(props), nil); err != nil {
 		_, _ = a.db.ExecContext(ctx, `DELETE FROM servers WHERE id = $1`, s.ID)
 		failErr(w, err)
@@ -272,6 +266,18 @@ func (a *App) handleServersCreate(w http.ResponseWriter, r *http.Request, u *Use
 	out := a.serverJSON(s, n, u, r)
 	out["status"] = "installing"
 	reply(w, http.StatusOK, out)
+}
+
+// Only game settings chosen during creation may seed server.properties.
+func initialServerProperties(input map[string]string, maxPlayers int) map[string]string {
+	props := map[string]string{}
+	for _, k := range []string{"motd", "level-seed", "gamemode", "difficulty", "pvp", "online-mode", "view-distance", "simulation-distance", "white-list"} {
+		if v, found := input[k]; found {
+			props[k] = v
+		}
+	}
+	props["max-players"] = fmt.Sprint(maxPlayers)
+	return props
 }
 
 func (a *App) handleServerUpdate(w http.ResponseWriter, r *http.Request, u *User) {

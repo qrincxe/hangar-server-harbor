@@ -19,6 +19,7 @@ import { SOFTWARE_INFO, formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ServerIconPicker, type SelectedIcon } from "@/components/server-icon-picker";
 import { uploadServerIcon } from "@/lib/server-icon";
+import { randomSeed, seedError } from "@/lib/worlds";
 
 export const Route = createFileRoute("/_authenticated/servers/new")({
   head: () => ({
@@ -49,6 +50,7 @@ interface Form {
   port: string;
   maxPlayers: number;
   motd: string;
+  seed: string;
   gamemode: string;
   difficulty: string;
   pvp: boolean;
@@ -99,6 +101,7 @@ function NewServerPage() {
     port: "25565",
     maxPlayers: 20,
     motd: "A Minecraft Server",
+    seed: "",
     gamemode: "survival",
     difficulty: "normal",
     pvp: true,
@@ -124,9 +127,11 @@ function NewServerPage() {
   const maxRam = node ? Math.max(1024, Math.floor(node.memTotal / 1024 / 1024 / 512) * 512) : 16384;
   const portNumber = Number.parseInt(form.port, 10);
   const portValid = form.autoPort || (portNumber >= 1024 && portNumber <= 65535);
+  const seedProblem = seedError(form.seed);
 
   const create = useMutation({
     mutationFn: () => {
+      if (seedProblem) throw new Error(seedProblem);
       const input: CreateServerInput = {
         name: form.name.trim(),
         description: form.description.trim(),
@@ -141,6 +146,7 @@ function NewServerPage() {
         acceptEula: form.acceptEula,
         properties: {
           motd: form.motd,
+          "level-seed": form.seed,
           gamemode: form.gamemode,
           difficulty: form.difficulty,
           pvp: String(form.pvp),
@@ -174,8 +180,8 @@ function NewServerPage() {
     true,
     version !== "",
     portValid && form.ramMb >= 1024,
-    true,
-    form.acceptEula,
+    !seedProblem,
+    form.acceptEula && !seedProblem,
   ];
 
   if (nodes.isPending) return <LoadingBlock />;
@@ -327,6 +333,13 @@ function NewServerPage() {
 
         {step === 4 ? (
           <div className="enter-slide space-y-5">
+            <Field label="World seed" hint="Optional. Enter a number or text seed, or leave it blank for a random world. Used when the world first generates.">
+              <div className="flex gap-2">
+                <Input aria-label="World seed" aria-invalid={!!seedProblem} aria-describedby={seedProblem ? "seed-error" : undefined} maxLength={64} placeholder="Random if left blank" value={form.seed} onChange={(e) => set("seed", e.target.value)} />
+                <Button type="button" variant="outline" className="shrink-0" onClick={() => set("seed", randomSeed())}>Random seed</Button>
+              </div>
+              {seedProblem ? <p id="seed-error" role="alert" className="text-xs text-destructive">{seedProblem}</p> : null}
+            </Field>
             <Field label="Message of the day" hint="Shown in the multiplayer server list.">
               <Input maxLength={59} value={form.motd} onChange={(e) => set("motd", e.target.value)} />
             </Field>
@@ -381,6 +394,7 @@ function NewServerPage() {
                 ["Port", form.autoPort ? "Automatic" : form.port],
                 ["Players", String(form.maxPlayers)],
                 ["Game mode", `${form.gamemode}, ${form.difficulty}`],
+                ["World seed", form.seed || "Random"],
                 ["Online mode", form.onlineMode ? "On" : "Off"],
                 ["Whitelist", form.whitelist ? "On" : "Off"],
               ].map(([k, v]) => (
@@ -412,7 +426,7 @@ function NewServerPage() {
               Continue <ArrowRight />
             </Button>
           ) : (
-            <Button disabled={!form.acceptEula || create.isPending} onClick={() => create.mutate()}>
+            <Button disabled={!form.acceptEula || !!seedProblem || create.isPending} onClick={() => create.mutate()}>
               {create.isPending ? <Loader2 className="animate-spin" /> : <Rocket />} Create server
             </Button>
           )}
