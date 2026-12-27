@@ -10,11 +10,12 @@ import { Tip } from "@/components/tip";
 import { can, usePower } from "@/hooks/use-panel";
 import type { Server } from "@/lib/api/types";
 import { SOFTWARE_INFO, formatBytes, formatPercent, ratio } from "@/lib/format";
+import { writeClipboard } from "@/lib/clipboard";
 
 export function copyText(text: string, label = "Copied") {
-  void navigator.clipboard.writeText(text).then(
+  void writeClipboard(text).then(
     () => toast.success(label),
-    () => toast.error("Couldn't copy to the clipboard"),
+    () => toast.error("Your browser blocked copying. Select the text and copy it manually."),
   );
 }
 

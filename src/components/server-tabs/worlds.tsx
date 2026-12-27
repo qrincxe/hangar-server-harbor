@@ -17,6 +17,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import { WORLD_TYPES, type Server, type World, type WorldList, type WorldType } from "@/lib/api/types";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { WORLD_TYPE_INFO, randomSeed, seedError, worldNameError, worldTypeLabel } from "@/lib/worlds";
+import { writeClipboard } from "@/lib/clipboard";
 
 const DIMENSION_LABELS: Record<string, string> = { overworld: "Overworld", nether: "Nether", end: "The End" };
 
@@ -96,7 +97,7 @@ export function WorldsTab({ server }: { server: Server }) {
                               aria-label={`Copy seed of ${w.name}`}
                               onClick={() => {
                                 const seed = w.seed ?? "";
-                                navigator.clipboard.writeText(seed).then(
+                                writeClipboard(seed).then(
                                   () => toast.success("Seed copied"),
                                   () => toast.error("Couldn't copy the seed"),
                                 );
