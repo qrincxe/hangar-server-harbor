@@ -1,7 +1,8 @@
 import { Navigate, Outlet, createFileRoute } from "@tanstack/react-router";
 
 import { AppShell } from "@/components/app-shell";
-import { ErrorBlock, LoadingBlock } from "@/components/common";
+import { ErrorBlock } from "@/components/common";
+import { PanelConnecting } from "@/components/panel-connecting";
 import { useStatus } from "@/hooks/use-panel";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -10,7 +11,7 @@ export const Route = createFileRoute("/_authenticated")({
 
 function AuthenticatedLayout() {
   const status = useStatus();
-  if (status.isPending) return <div className="min-h-screen"><LoadingBlock label="Connecting to your panel…" /></div>;
+  if (status.isPending) return <PanelConnecting />;
   if (status.isError)
     return (
       <div className="mx-auto max-w-md px-4 py-24">

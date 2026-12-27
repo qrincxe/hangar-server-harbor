@@ -307,6 +307,61 @@
  * Motion. Quick, soft entrances; nothing loops except loading and "busy" indicators.
  * `backwards` fill only, so no transform lingers after an entrance (keeps fixed children sane).
  * ------------------------------------------------------------------------------------------- */
+.mc-connect-scene {
+  position: relative;
+  width: 288px;
+  max-width: 100%;
+  height: 140px;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, var(--background) 15%, var(--background) 85%, transparent);
+}
+.mc-connect-runner {
+  position: absolute;
+  width: 160px;
+  height: 120px;
+  bottom: 18px;
+  left: calc(50% - 80px);
+  overflow: visible;
+  animation: mp-connect-bob 0.48s ease-in-out infinite;
+}
+.mc-connect-leg { transform-box: fill-box; transform-origin: center top; }
+.mc-connect-leg-back { animation: mp-connect-stride 0.48s ease-in-out infinite; }
+.mc-connect-leg-front { animation: mp-connect-stride 0.48s -0.24s ease-in-out infinite; }
+.mc-connect-shadow {
+  position: absolute;
+  bottom: 31px;
+  left: calc(50% - 56px);
+  width: 112px;
+  height: 8px;
+  background: var(--scrim);
+  animation: mp-connect-shadow 0.48s ease-in-out infinite;
+}
+.mc-connect-ground {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  width: max-content;
+  animation: mp-connect-ground 0.48s linear infinite;
+}
+.mc-connect-sweep { animation: mp-connect-sweep 1.6s ease-in-out infinite alternate; }
+@keyframes mp-connect-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes mp-connect-stride {
+  0%, 100% { transform: rotate(-24deg); }
+  50% { transform: rotate(24deg); }
+}
+@keyframes mp-connect-shadow { 50% { transform: scaleX(0.85); opacity: 0.7; } }
+@keyframes mp-connect-ground { to { transform: translateX(-32px); } }
+@keyframes mp-connect-sweep {
+  from { transform: translateX(0); }
+  to { transform: translateX(200%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-connect-scene *, .mc-connect-sweep { animation: none !important; }
+}
+
 @keyframes mp-rise {
   from {
     transform: translateY(4px);

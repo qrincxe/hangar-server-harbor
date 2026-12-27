@@ -1,6 +1,7 @@
 import { Navigate, createFileRoute } from "@tanstack/react-router";
 
-import { ErrorBlock, LoadingBlock } from "@/components/common";
+import { ErrorBlock } from "@/components/common";
+import { PanelConnecting } from "@/components/panel-connecting";
 import { useStatus } from "@/hooks/use-panel";
 
 export const Route = createFileRoute("/")({
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const status = useStatus();
-  if (status.isPending) return <div className="min-h-screen"><LoadingBlock label="Connecting to your panel…" /></div>;
+  if (status.isPending) return <PanelConnecting />;
   if (status.isError)
     return (
       <div className="mx-auto max-w-md px-4 py-24">
