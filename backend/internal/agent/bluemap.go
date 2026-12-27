@@ -53,6 +53,9 @@ type mapStatus struct {
 	// the viewer lists them without drawing them. That is what a BlueMap release built for another
 	// Minecraft version does: it no longer recognises the worlds the server has loaded.
 	PlayersLost bool `json:"playersLost"`
+	// WrongBuild is set when a Paper server runs BlueMap's Spigot file. It loads, but names worlds
+	// differently and BlueMap itself warns against it.
+	WrongBuild bool `json:"wrongBuild"`
 }
 
 type mapView struct {
@@ -92,8 +95,16 @@ func (a *Agent) mapFocus(id string) (int, *mapView) {
 	_, configs := a.mapConfigs(id)
 	for _, c := range configs {
 		described[c.id] = true
-		if chosen == "" && listed[c.id] && c.world == active && c.dimension == "minecraft:overworld" {
+		if !listed[c.id] || mapWorldOf(c.world) != active || c.dimension != "minecraft:overworld" {
+			continue
+		}
+		// Two maps can show the same world. The one BlueMap places players on is the live one.
+		_, _, playing := a.mapPlayerAt(id, c.id)
+		if chosen == "" || playing {
 			chosen = c.id
+		}
+		if playing {
+			break
 		}
 	}
 	if chosen == "" && listed[active] && !described[active] {
@@ -218,6 +229,20 @@ var (
 	mapTitleLine = regexp.MustCompile(`(?m)^name\s*[:=].*$`)
 )
 
+// mapInnerWorld matches a world given as the folder of one dimension inside it. BlueMap's Spigot
+// build writes the main world that way on Minecraft 26.1 and later ("world/dimensions/minecraft/
+// overworld"); every other build names the world folder itself.
+var mapInnerWorld = regexp.MustCompile(`^(.+)/dimensions/([^/]+)/([^/]+)$`)
+
+// mapWorldOf gives the world folder a map's "world" setting belongs to.
+func mapWorldOf(world string) string {
+	world = strings.TrimSuffix(filepath.ToSlash(world), "/")
+	if m := mapInnerWorld.FindStringSubmatch(world); m != nil {
+		return m[1]
+	}
+	return world
+}
+
 // mapConfig is one of BlueMap's map settings files: the map's id is the file name.
 type mapConfig struct {
 	id, world, dimension string
@@ -276,7 +301,7 @@ func (a *Agent) worldMapIDs(id, name string) []string {
 	ids, described := []string{}, map[string]bool{}
 	for _, c := range found {
 		described[c.id] = true
-		if folders[c.world] {
+		if folders[mapWorldOf(c.world)] {
 			ids = append(ids, c.id)
 		}
 	}
@@ -498,6 +523,7 @@ func (a *Agent) ensureWorldMaps(id string) {
 	if !worldName.MatchString(active) {
 		return
 	}
+	found = a.tidyWorldMaps(id, jarDir, dirRel, active, found)
 	// Plugin servers kept the Nether and the End in folders beside the world until Minecraft 26.1;
 	// since then every dimension lives inside the world's own folder, as on mod servers.
 	beside := jarDir == "plugins" && !a.realDir(id, filepath.Join(active, "dimensions"))
@@ -505,7 +531,7 @@ func (a *Agent) ensureWorldMaps(id string) {
 		// A world that has not been generated yet follows what BlueMap wrote for the others.
 		for _, f := range found {
 			for _, g := range found {
-				if f.dimension == "minecraft:overworld" && g.dimension != f.dimension && g.world == f.world && f.world != "" {
+				if f.dimension == "minecraft:overworld" && g.dimension != f.dimension && mapWorldOf(g.world) == mapWorldOf(f.world) && f.world != "" {
 					beside = false
 				}
 			}
@@ -517,7 +543,7 @@ func (a *Agent) ensureWorldMaps(id string) {
 			folder = active + d.suffix
 		}
 		var template []byte
-		have := false
+		have, inner := false, ""
 		for _, f := range found {
 			if f.dimension != d.dimension {
 				continue
@@ -534,18 +560,22 @@ func (a *Agent) ensureWorldMaps(id string) {
 					}
 				}
 			}
-			if f.world == folder {
+			if mapWorldOf(f.world) == folder {
 				have = true
 			}
 			if template == nil {
 				template = f.raw
+				// Follow the way this BlueMap build names worlds, or it would not place players.
+				if m := mapInnerWorld.FindStringSubmatch(filepath.ToSlash(f.world)); m != nil && !beside {
+					inner = "/dimensions/" + m[2] + "/" + m[3]
+				}
 			}
 		}
 		// A dimension the owner removed from BlueMap stays removed; the main world always gets a map.
 		if have || (template == nil && d.suffix != "") {
 			continue
 		}
-		world, title := "world: "+strconv.Quote(folder), "name: "+strconv.Quote(active+d.label)
+		world, title := "world: "+strconv.Quote(folder+inner), "name: "+strconv.Quote(active+d.label)
 		var raw []byte
 		if template != nil && mapWorldLine.Match(template) {
 			raw = mapWorldLine.ReplaceAllLiteral(template, []byte(world))
@@ -583,6 +613,79 @@ func (a *Agent) ensureWorldMaps(id string) {
 	}
 }
 
+// tidyWorldMaps keeps BlueMap's map settings in step with the BlueMap build that is installed.
+// The Spigot build names the main world by its inner folder and every other build by the world
+// folder; a map written the other way still draws, but never shows players. It also drops a map
+// the panel itself added for the world in use when another map already shows the same thing:
+// that happened when the inner-folder form was not recognised as this world.
+func (a *Agent) tidyWorldMaps(id, jarDir, dirRel, active string, found []mapConfig) []mapConfig {
+	write := func(c mapConfig, raw []byte) bool {
+		p, err := a.resolve(id, dirRel+"/"+c.id+".conf")
+		if err != nil || os.WriteFile(p, raw, 0o644) != nil {
+			return false
+		}
+		own(p)
+		return true
+	}
+	if jarDir == "plugins" && !a.mapSpigotBuild(id, jarDir) {
+		for i, c := range found {
+			m := mapInnerWorld.FindStringSubmatch(filepath.ToSlash(c.world))
+			if m == nil || m[2]+":"+m[3] != c.dimension || !mapWorldLine.Match(c.raw) {
+				continue
+			}
+			raw := mapWorldLine.ReplaceAllLiteral(c.raw, []byte("world: "+strconv.Quote(m[1])))
+			if write(c, raw) {
+				found[i].raw, found[i].world = raw, m[1]
+			}
+		}
+	}
+	bare := func(raw []byte) string {
+		return string(mapTitleLine.ReplaceAllLiteral(mapWorldLine.ReplaceAllLiteral(raw, nil), nil))
+	}
+	kept := found[:0:0]
+	for _, c := range found {
+		label, known := "", false
+		for _, d := range mapDimensions {
+			if d.dimension == c.dimension {
+				label, known = d.label, true
+			}
+		}
+		twin := false
+		if known && c.world == active && mapConfigValue(c.raw, "name") == active+label {
+			for _, o := range found {
+				if o.id != c.id && o.dimension == c.dimension && mapWorldOf(o.world) == active &&
+					mapConfigValue(o.raw, "name") != active+label && bare(o.raw) == bare(c.raw) {
+					twin = true
+				}
+			}
+		}
+		if !twin {
+			kept = append(kept, c)
+			continue
+		}
+		if p, err := a.resolve(id, dirRel+"/"+c.id+".conf"); err == nil && os.Remove(p) == nil {
+			if drawn, err := a.resolve(id, mapWebRoot+"/maps/"+c.id); err == nil {
+				_ = os.RemoveAll(drawn)
+			}
+			continue
+		}
+		kept = append(kept, c)
+	}
+	return kept
+}
+
+// mapSpigotBuild tells whether the installed BlueMap file is its Spigot build.
+func (a *Agent) mapSpigotBuild(id, jarDir string) bool {
+	items, _ := os.ReadDir(filepath.Join(a.dataDir(id), jarDir))
+	for _, it := range items {
+		lower := strings.ToLower(it.Name())
+		if !it.IsDir() && strings.HasSuffix(lower, ".jar") && strings.Contains(lower, "bluemap") && strings.Contains(lower, "spigot") {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *Agent) mapInstalled(id, jarDir string) bool {
 	items, _ := os.ReadDir(filepath.Join(a.dataDir(id), jarDir))
 	for _, it := range items {
@@ -612,6 +715,7 @@ func (a *Agent) mapStatus(id string) (*mapStatus, error) {
 	if !st.Installed {
 		return st, nil
 	}
+	st.WrongBuild = (spec.Software == "paper" || spec.Software == "purpur") && a.mapSpigotBuild(id, jarDir)
 	if p, err := a.resolve(id, config); err == nil {
 		if raw, err := os.ReadFile(p); err == nil {
 			st.Accepted = acceptedOn.Match(raw)

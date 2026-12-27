@@ -278,7 +278,33 @@ func (a *App) modrinthVersions(ctx context.Context, s *serverRow, projectID stri
 			break
 		}
 	}
+	preferOwnBuild(out, s.Software)
 	return out, nil
+}
+
+// preferOwnBuild puts the file made for this server software ahead of the others of one release.
+// A project can publish a release as several files (BlueMap has one for Paper and one for
+// Spigot); Paper runs both, but the Spigot one misbehaves there, and "newest first" alone would
+// pick whichever was uploaded last.
+func preferOwnBuild(list []*MarketVersion, software string) {
+	own := func(v *MarketVersion) bool { return contains(v.Loaders, software) }
+	for i := range list {
+		if own(list[i]) {
+			continue
+		}
+		for j := i + 1; j < len(list); j++ {
+			gap := list[i].PublishedAt.Sub(list[j].PublishedAt)
+			if gap > 24*time.Hour || gap < -24*time.Hour {
+				break
+			}
+			if own(list[j]) && list[j].Compatible == list[i].Compatible {
+				moved := list[j]
+				copy(list[i+1:j+1], list[i:j])
+				list[i] = moved
+				break
+			}
+		}
+	}
 }
 
 func (a *App) modrinthVersion(ctx context.Context, s *serverRow, versionID string) (*MarketVersion, error) {

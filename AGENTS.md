@@ -56,3 +56,5 @@ use the editor.
 - Whatever changes the world in use (`level-name`) or starts a server calls the agent's `ensureWorldMaps`; world regenerate and delete touch only that world's BlueMap maps. Why: BlueMap writes its map settings once and never adds a map for a world chosen later.
 
 - The live map catches up through the agent's `map/refresh`, which sends only the fixed console commands `save-all flush` and `bluemap update <map>` for the world in use. Why: BlueMap draws from saved world files and a running server saves only every few minutes, so new terrain would stay black; BlueMap also stores piece `16,-3` as `tiles/0/x1/6/z-3.*`, one folder per digit.
+
+- Plugin releases are ordered by `preferOwnBuild` (Go `market.go`, TS `types.ts`), and a BlueMap map's `world` is compared through `mapWorldOf`, never as a raw string. Why: BlueMap's Spigot file also loads on Paper but writes the main world as `<world>/dimensions/minecraft/overworld`; installing it and misreading that form gave one world two maps, with players on only one.

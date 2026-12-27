@@ -11,7 +11,10 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); });
 const server = (over: Partial<Server> = {}) => ({ id: "s1", name: "Survival", software: "paper", version: "1.21.4", status: "stopped", permissions: ["worlds", "plugins", "power"], ...over }) as Server;
 function mount(s: Server, status: MapStatus) {
   vi.mocked(api.get).mockImplementation(async (path) => (path.endsWith("/map/status") ? status : path.includes("/addons?") ? [{ file: "BlueMap-old.jar" }, { file: "bluemap-5.jar" }, { file: "essentials.jar" }] : [
-    { id: "old", compatible: false, externalUrl: null }, { id: "v5", compatible: true, externalUrl: null },
+    { id: "old", compatible: false, externalUrl: null, loaders: ["paper"], publishedAt: "2026-12-20T10:00:00Z" },
+    // One release, two files: the Spigot one was uploaded last, so it is listed first.
+    { id: "v5-spigot", compatible: true, externalUrl: null, loaders: ["spigot"], publishedAt: "2026-12-09T12:02:00Z" },
+    { id: "v5", compatible: true, externalUrl: null, loaders: ["folia", "paper", "purpur"], publishedAt: "2026-12-09T12:00:00Z" },
   ]) as never);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={qc}><MapTab server={s} /></QueryClientProvider>);
@@ -77,11 +80,27 @@ describe("Map tab", () => {
     expect(api.delete).toHaveBeenCalledTimes(1);
   });
 
+  it("offers the server's own BlueMap file when a Paper server runs the Spigot one", async () => {
+    vi.mocked(api.post).mockImplementation(async (path) => (path.endsWith("/addons") ? { installed: ["bluemap-5.jar"] } : { url: "/api/v1/map/abc123/" }) as never);
+    mount(server(), { supported: true, installed: true, accepted: true, ready: true, drawn: 6, wrongBuild: true, view: { map: "overworld", x: 0, z: 0, distance: 250 } });
+    expect(await screen.findByText("This server has BlueMap's Spigot file")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Switch BlueMap file" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/servers/s1/addons", expect.objectContaining({ versionId: "v5" })));
+  });
+
+  it("gives a Spigot server the Spigot file of the same release", async () => {
+    vi.mocked(api.post).mockResolvedValue({ installed: ["bluemap-5.jar"] } as never);
+    mount(server({ software: "spigot" }), { supported: true, installed: false, accepted: false, ready: false, drawn: 0 });
+    fireEvent.click(await screen.findByRole("button", { name: "Install BlueMap" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/servers/s1/addons", expect.objectContaining({ versionId: "v5-spigot" })));
+  });
+
   it("shows no player warning on a healthy map", async () => {
     vi.mocked(api.post).mockResolvedValue({ url: "/api/v1/map/abc123/" } as never);
     mount(server(), { supported: true, installed: true, accepted: true, ready: true, drawn: 6, view: { map: "world", x: 0, z: 0, distance: 250 } });
     await screen.findByTitle("Live map of Survival");
     expect(screen.queryByText("Players can't be shown on this map")).toBeNull();
+    expect(screen.queryByText("This server has BlueMap's Spigot file")).toBeNull();
   });
 
   it("says why the map is black while no terrain has been drawn", async () => {

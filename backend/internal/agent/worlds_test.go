@@ -790,3 +790,86 @@ func TestMapOpensWherePlayersAreAndCatchesUp(t *testing.T) {
 		t.Fatalf("a second update must wait: %d %v %v", code, out, sent)
 	}
 }
+
+// BlueMap's Spigot build names the main world by its inner folder. The panel once took that for
+// another world and added a second map of the same world, on which players never showed.
+func TestMapUnderstandsSpigotBuildWorlds(t *testing.T) {
+	a, _ := worldAgent(t, "paper", "26.4.1")
+	data := a.dataDir(testID)
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(data, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(rel string) string {
+		raw, _ := os.ReadFile(filepath.Join(data, rel))
+		return string(raw)
+	}
+	maps := "plugins/BlueMap/maps/"
+	write("plugins/bluemap-5.31-spigot.jar", "jar")
+	write("server.properties", "level-name=world\n")
+	write("world/dimensions/minecraft/overworld/region/r.0.0.mca", "x")
+	// What the Spigot build writes on its first start, plus the extra map the panel used to add.
+	own := "world: \"world/dimensions/minecraft/overworld\"\ndimension: \"minecraft:overworld\"\nname: \"overworld (overworld)\"\nsorting: 0\n"
+	write(maps+"overworld.conf", own)
+	write(maps+"world.conf", "world: \"world\"\ndimension: \"minecraft:the_nether\"\nname: \"world (the_nether)\"\n")
+	write(maps+"world_the_end.conf", "world: \"world\"\ndimension: \"minecraft:the_end\"\nname: \"world (the_end)\"\n")
+	write(maps+"world_2.conf", "world: \"world\"\ndimension: \"minecraft:overworld\"\nname: \"world\"\nsorting: 0\n")
+	write(mapWebRoot+"/index.html", "<html></html>")
+	write(mapWebRoot+"/settings.json", `{"maps":["overworld","world_2","world","world_the_end"]}`)
+	write(mapWebRoot+"/maps/world_2/tiles/0/x0/z0.prbm.gz", "x")
+	write(mapWebRoot+"/maps/world_2/live/players.json", `{"players":[{"name":"Alex","foreign":true,"position":{"x":5,"z":5}}]}`)
+	write(mapWebRoot+"/maps/overworld/live/players.json", `{"players":[{"name":"Alex","foreign":false,"position":{"x":70,"z":-40}}]}`)
+
+	// Even before anything is tidied, the map with the player on it is the one that opens.
+	st, err := a.mapStatus(testID)
+	if err != nil || st.View == nil || st.View.Map != "overworld" || st.View.X != 70 || st.PlayersLost || !st.WrongBuild {
+		t.Fatalf("expected the live map of the world, got %+v %v", st.View, err)
+	}
+
+	a.ensureWorldMaps(testID)
+	if read(maps+"world_2.conf") != "" || a.realDir(testID, mapWebRoot+"/maps/world_2") {
+		t.Fatal("the doubled map of the same world must go")
+	}
+	if read(maps+"overworld.conf") != own || read(maps+"world_3.conf") != "" || read(maps+"world_nether.conf") != "" {
+		t.Fatal("BlueMap's own maps must stay as they are, with nothing new beside them")
+	}
+
+	// A world chosen later is written the way this build expects it.
+	write("server.properties", "level-name=survival\n")
+	a.ensureWorldMaps(testID)
+	if got := mapConfigValue([]byte(read(maps+"survival.conf")), "world"); got != "survival/dimensions/minecraft/overworld" {
+		t.Fatalf("new world written as %q", got)
+	}
+	if got := mapConfigValue([]byte(read(maps+"survival_nether.conf")), "world"); got != "survival" {
+		t.Fatalf("new Nether written as %q", got)
+	}
+	ids := a.worldMapIDs(testID, "survival")
+	if len(ids) != 3 {
+		t.Fatalf("expected the three maps of survival, got %v", ids)
+	}
+
+	// With the Paper build in its place, the same maps are rewritten to that build's form.
+	if err := os.Remove(filepath.Join(data, "plugins/bluemap-5.31-spigot.jar")); err != nil {
+		t.Fatal(err)
+	}
+	write("plugins/bluemap-5.31-paper.jar", "jar")
+	a.ensureWorldMaps(testID)
+	for _, name := range []string{"overworld", "survival"} {
+		want := map[string]string{"overworld": "world", "survival": "survival"}[name]
+		if got := mapConfigValue([]byte(read(maps+name+".conf")), "world"); got != want {
+			t.Fatalf("%s points at %q after the Paper build was installed", name, got)
+		}
+	}
+	if st, _ := a.mapStatus(testID); st.WrongBuild {
+		t.Fatal("the Paper build is the right one for a Paper server")
+	}
+	if read(maps+"survival_2.conf") != "" {
+		t.Fatal("no second map may appear after the rewrite")
+	}
+}

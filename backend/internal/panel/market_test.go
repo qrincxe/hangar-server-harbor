@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 type marketTransport func(*http.Request) (*http.Response, error)
@@ -65,5 +66,41 @@ func TestModrinthVersionsCompatibleFilter(t *testing.T) {
 	})}
 	if _, err := (&App{}).modrinthVersions(context.Background(), &serverRow{Software: "fabric", Version: "1.20.1"}, "swbUV1cr", true); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// One BlueMap release is several files; a Paper server must get the Paper one, not whichever
+// was uploaded last.
+func TestPreferOwnBuild(t *testing.T) {
+	day := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	v := func(name string, at time.Time, loaders ...string) *MarketVersion {
+		return &MarketVersion{Name: name, PublishedAt: at, Loaders: loaders, Compatible: true}
+	}
+	names := func(list []*MarketVersion) string {
+		out := []string{}
+		for _, x := range list {
+			out = append(out, x.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	list := []*MarketVersion{
+		v("5.31-spigot", day.Add(2*time.Minute), "spigot"),
+		v("5.31-paper", day, "folia", "paper", "purpur"),
+		v("5.30-spigot", day.Add(-7*24*time.Hour), "spigot"),
+		v("5.30-paper", day.Add(-7*24*time.Hour-time.Minute), "folia", "paper", "purpur"),
+	}
+	preferOwnBuild(list, "paper")
+	if got := names(list); got != "5.31-paper,5.31-spigot,5.30-paper,5.30-spigot" {
+		t.Fatalf("paper server got %s", got)
+	}
+	preferOwnBuild(list, "spigot")
+	if got := names(list); got != "5.31-spigot,5.31-paper,5.30-spigot,5.30-paper" {
+		t.Fatalf("spigot server got %s", got)
+	}
+	// An older release never jumps ahead of a newer one.
+	old := []*MarketVersion{v("2.0", day, "spigot", "bukkit"), v("1.0", day.Add(-30*24*time.Hour), "paper")}
+	preferOwnBuild(old, "paper")
+	if got := names(old); got != "2.0,1.0" {
+		t.Fatalf("older release moved ahead: %s", got)
 	}
 }

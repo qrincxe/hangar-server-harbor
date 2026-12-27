@@ -27,7 +27,7 @@ import type {
   VersionList,
   WorldList,
 } from "./types";
-import { WORLD_TYPES } from "./types";
+import { WORLD_TYPES, preferOwnBuild } from "./types";
 
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
@@ -431,7 +431,7 @@ async function modrinthVersions(s: DemoServer, projectId: string, onlyCompatible
     files: { filename: string; size: number; primary: boolean }[];
   }[];
   const loaders = loadersFor(s);
-  return json.slice(0, 40).map((v) => {
+  const list = json.slice(0, 40).map((v) => {
     const file = v.files.find((f) => f.primary) ?? v.files[0];
     return {
       id: v.id,
@@ -445,6 +445,7 @@ async function modrinthVersions(s: DemoServer, projectId: string, onlyCompatible
       externalUrl: null,
     };
   });
+  return preferOwnBuild(list, s.software);
 }
 
 const VERSIONS = ["1.21.4", "1.21.3", "1.21.1", "1.21", "1.20.6", "1.20.4", "1.20.1", "1.19.4", "1.18.2", "1.16.5", "1.12.2"];

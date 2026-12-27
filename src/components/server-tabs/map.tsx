@@ -8,6 +8,7 @@ import { Check, Download, Loader2, MapIcon, Maximize, Play, RefreshCw, ShieldChe
 import { Button } from "@/components/ui/button";
 import { LIVE, api, errorMessage } from "@/lib/api/client";
 import type { InstalledAddon, MapRefresh, MapStatus, MarketVersion, Server } from "@/lib/api/types";
+import { preferOwnBuild } from "@/lib/api/types";
 import { SOFTWARE_INFO } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +39,9 @@ export function MapTab({ server }: { server: Server }) {
   const install = useMutation({
     mutationFn: async () => {
       const versions = await api.get<MarketVersion[]>(`${base}/marketplace/versions?kind=${kind}&source=modrinth&projectId=${BLUEMAP_PROJECT}&compatible=1`);
-      const version = versions.find((v) => v.compatible && !v.externalUrl);
+      // BlueMap ships one file per server software. Paper also runs the Spigot one, but with it
+      // the map of the main world never shows players, so the server's own file always wins.
+      const version = preferOwnBuild(versions, server.software).find((v) => v.compatible && !v.externalUrl);
       if (!version) throw new Error(`BlueMap has no release for ${SOFTWARE_INFO[server.software]?.label ?? server.software} ${server.version} yet.`);
       const res = await api.post<{ installed: string[] }>(`${base}/addons`, { kind, source: "modrinth", projectId: BLUEMAP_PROJECT, versionId: version.id, title: "BlueMap", force: false });
       // A BlueMap file that was uploaded by hand is not replaced by the install, and two copies stop the server from loading either.
@@ -102,6 +105,19 @@ export function MapTab({ server }: { server: Server }) {
               {canInstall ? (
                 <Button className="mt-2.5" size="sm" disabled={install.isPending} onClick={() => install.mutate()}>
                   {install.isPending ? <Loader2 className="animate-spin" /> : <Download />} Reinstall BlueMap
+                </Button>
+              ) : null}
+            </div>
+          ) : st.wrongBuild ? (
+            <div role="alert" className="mb-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5 text-sm">
+              <p className="font-medium">This server has BlueMap's Spigot file</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                It runs on {SOFTWARE_INFO[server.software]?.label ?? server.software}, but BlueMap makes a separate file for it and warns against using the Spigot one.{" "}
+                {canInstall ? "Switch to the right file, then restart the server. Your drawn maps are kept." : `Ask someone who may manage plugins to install BlueMap's ${SOFTWARE_INFO[server.software]?.label ?? server.software} file.`}
+              </p>
+              {canInstall ? (
+                <Button className="mt-2.5" size="sm" disabled={install.isPending} onClick={() => install.mutate()}>
+                  {install.isPending ? <Loader2 className="animate-spin" /> : <Download />} Switch BlueMap file
                 </Button>
               ) : null}
             </div>

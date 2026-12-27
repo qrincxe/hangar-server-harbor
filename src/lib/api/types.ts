@@ -309,4 +309,30 @@ export interface MapStatus {
   view?: { map: string; x: number; z: number; distance: number };
   /** Players are online, but BlueMap places them in none of its maps, so the viewer can't draw them. */
   playersLost?: boolean;
+  /** A Paper server running BlueMap's Spigot file. */
+  wrongBuild?: boolean;
+}
+
+/**
+ * Puts the file made for this server software ahead of the others of one release. A project can
+ * publish a release as several files (BlueMap has one for Paper and one for Spigot); Paper runs
+ * both, but the Spigot one misbehaves there.
+ */
+export function preferOwnBuild<T extends { loaders: string[]; publishedAt: string; compatible: boolean }>(versions: T[], software: string): T[] {
+  const list = [...versions];
+  const day = 24 * 60 * 60 * 1000;
+  for (let i = 0; i < list.length; i++) {
+    const current = list[i];
+    if (!current || current.loaders.includes(software)) continue;
+    for (let j = i + 1; j < list.length; j++) {
+      const other = list[j];
+      if (!other || Math.abs(Date.parse(current.publishedAt) - Date.parse(other.publishedAt)) > day) break;
+      if (other.loaders.includes(software) && other.compatible === current.compatible) {
+        list.splice(j, 1);
+        list.splice(i, 0, other);
+        break;
+      }
+    }
+  }
+  return list;
 }
