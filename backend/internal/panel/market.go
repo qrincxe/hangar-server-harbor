@@ -496,6 +496,51 @@ func (a *App) handleMarketVersions(w http.ResponseWriter, r *http.Request, u *Us
 	reply(w, http.StatusOK, out)
 }
 
+// Look up by the saved project ID, never by a guessed plugin name or caller-supplied URL.
+func (a *App) projectIcon(ctx context.Context, source, projectID string) (*string, error) {
+	if projectID == "" || len(projectID) > 160 || strings.ContainsAny(projectID, "/\\?#%") || projectID == "." || projectID == ".." {
+		return nil, errf(http.StatusBadRequest, "Invalid project ID")
+	}
+	var raw struct {
+		IconURL   string `json:"icon_url"`
+		AvatarURL string `json:"avatarUrl"`
+	}
+	var endpoint string
+	switch source {
+	case "modrinth":
+		endpoint = modrinthAPI + "/project/" + url.PathEscape(projectID)
+	case "hangar":
+		endpoint = hangarAPI + "/projects/" + url.PathEscape(projectID)
+	default:
+		return nil, errf(http.StatusBadRequest, "Unknown plugin directory")
+	}
+	if err := a.fetchJSON(ctx, endpoint, &raw); err != nil {
+		return nil, err
+	}
+	icon := raw.IconURL
+	if source == "hangar" {
+		icon = raw.AvatarURL
+	}
+	u, err := url.Parse(icon)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return nil, nil
+	}
+	return strPtr(icon), nil
+}
+
+func (a *App) handleMarketIcon(w http.ResponseWriter, r *http.Request, u *User) {
+	q := r.URL.Query()
+	if _, _, found := a.marketAccess(w, r, u, q.Get("kind")); !found {
+		return
+	}
+	icon, err := a.projectIcon(r.Context(), q.Get("source"), q.Get("projectId"))
+	if err != nil {
+		failErr(w, err)
+		return
+	}
+	reply(w, http.StatusOK, map[string]any{"iconUrl": icon})
+}
+
 type installedAddon struct {
 	File        string  `json:"file"`
 	Source      string  `json:"source"`

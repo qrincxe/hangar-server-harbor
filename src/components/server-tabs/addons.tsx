@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { EmptyState, ErrorBlock, LoadingBlock } from "@/components/common";
 import { UploadAddon } from "./upload-addon";
+import { AddonIcon } from "@/components/addon-icon";
 import { Confirm } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -93,7 +94,9 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
           <ul className="panel px-5">
             {installed.data.map((a) => (
               <li key={a.file} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-b py-3 last:border-0">
-                <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
+                  <AddonIcon key={`${a.source}:${a.projectId}`} addon={a} server={server} kind={kind} />
+                  <div className="min-w-0">
                   <p className="truncate text-sm font-medium">
                     {a.title ?? a.file}
                     {a.versionName ? <span className="ml-2 font-normal text-muted-foreground">{a.versionName}</span> : null}
@@ -102,6 +105,7 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
                     <span className="font-mono">{a.file}</span> · {formatBytes(a.size)} ·{" "}
                     {a.source === "manual" ? "added by hand" : `from ${sourceLabel(a.source)}, ${timeAgo(a.installedAt)}`}
                   </p>
+                  </div>
                 </div>
                 <Confirm
                   destructive

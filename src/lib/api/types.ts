@@ -232,6 +232,10 @@ export interface InstalledAddon {
   installedAt: string | null;
 }
 
+export interface AddonIcon {
+  iconUrl: string | null;
+}
+
 export interface AddonUpdate {
   file: string;
   title: string;

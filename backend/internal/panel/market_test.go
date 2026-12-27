@@ -11,6 +11,41 @@ import (
 
 type marketTransport func(*http.Request) (*http.Response, error)
 
+func TestProjectIcon(t *testing.T) {
+	original := marketClient
+	defer func() { marketClient = original }()
+	for _, source := range []string{"modrinth", "hangar"} {
+		t.Run(source, func(t *testing.T) {
+			marketClient = &http.Client{Transport: marketTransport(func(r *http.Request) (*http.Response, error) {
+				want := modrinthAPI + "/project/LuckPerms"
+				if source == "hangar" {
+					want = hangarAPI + "/projects/LuckPerms"
+				}
+				if r.URL.String() != want {
+					t.Fatalf("unexpected lookup: %s", r.URL)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"icon_url":"https://cdn.modrinth.com/icon.png","avatarUrl":"https://hangarcdn.papermc.io/icon.png"}`)), Header: make(http.Header)}, nil
+			})}
+			icon, err := (&App{}).projectIcon(context.Background(), source, "LuckPerms")
+			if err != nil || icon == nil || !strings.HasSuffix(*icon, "/icon.png") {
+				t.Fatalf("missing project icon: %v %v", icon, err)
+			}
+		})
+	}
+	marketClient = &http.Client{Transport: marketTransport(func(r *http.Request) (*http.Response, error) {
+		t.Fatal("invalid lookup must not reach the directory")
+		return nil, nil
+	})}
+	for _, id := range []string{"", "..", "../private", "x?url=bad", "a%2fb"} {
+		if _, err := (&App{}).projectIcon(context.Background(), "modrinth", id); err == nil {
+			t.Fatalf("accepted invalid project ID %q", id)
+		}
+	}
+	if _, err := (&App{}).projectIcon(context.Background(), "manual", "test"); err == nil {
+		t.Fatal("accepted an unsupported directory")
+	}
+}
+
 func (f marketTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestMarketSearchOffset(t *testing.T) {

@@ -113,6 +113,7 @@ func (a *App) Handler() http.Handler {
 	api("POST /servers/{id}/power", anyone(a.handleServerPower))
 	api("GET /servers/{id}/marketplace/search", anyone(a.handleMarketSearch))
 	api("GET /servers/{id}/marketplace/versions", anyone(a.handleMarketVersions))
+	api("GET /servers/{id}/marketplace/icon", anyone(a.handleMarketIcon))
 	api("GET /servers/{id}/addons/updates", anyone(a.handleAddonUpdates))
 	api("POST /servers/{id}/addons", anyone(a.handleAddonInstall))
 	api("GET /servers/{id}/schedules", anyone(a.handleSchedulesList))

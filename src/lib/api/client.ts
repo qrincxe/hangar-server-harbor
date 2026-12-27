@@ -4,6 +4,7 @@
 // origin. Without that flag (the Lovable preview, which has no VPS behind it) every call is
 // answered by the clearly separated sample data in ./demo.ts and the UI shows a demo banner.
 
+import { imageType } from "@/lib/file-preview";
 export const LIVE = import.meta.env["VITE_MINEPANEL_LIVE"] === "1";
 const BASE = "/api/v1";
 
@@ -59,6 +60,29 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body ?? {}),
   delete: <T>(path: string) => request<T>("DELETE", path),
+  /** Preview only recognised image files, through the authenticated file API. Never navigate to uploaded markup. */
+  previewImage: async (path: string): Promise<string> => {
+    const name = new URLSearchParams(path.split("?")[1] ?? "").get("path") ?? "";
+    const type = imageType(name);
+    if (!type) throw new Error("This image format isn't supported");
+    if (!LIVE) {
+      const result = await request<{ content: string }>("GET", path.replace("/download?", "/content?"));
+      if (!result.content.startsWith(`data:${type};base64,`)) throw new Error("No image preview is available for this demo file. Upload an image to preview it.");
+      return result.content;
+    }
+    const response = await fetch(BASE + path, { credentials: "same-origin", headers: { "X-Requested-With": "MinePanel" }, cache: "no-store" });
+    if (!response.ok) throw new ApiError(response.status, "Couldn't load this image");
+    const limit = 10 * 1024 * 1024;
+    if (Number(response.headers.get("Content-Length")) > limit) throw new Error("Image previews are limited to 10 MB. Download this image instead.");
+    const blob = await response.blob();
+    if (blob.size > limit) throw new Error("Image previews are limited to 10 MB. Download this image instead.");
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Couldn't read this image"));
+      reader.onerror = () => reject(new Error("Couldn't read this image"));
+      reader.readAsDataURL(new Blob([blob], { type }));
+    });
+  },
   /** Read an icon through the same authenticated file API, never a public asset host. */
   fileImage: async (path: string): Promise<string> => {
     if (!LIVE) {

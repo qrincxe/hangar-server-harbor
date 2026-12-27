@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
+import { ClientOnly } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Download, File as FileIcon, FilePlus, Folder, FolderPlus, Loader2, MoreHorizontal, PackageOpen, Pencil, Search, Trash2, Upload, X } from "@/components/icons";
 import { toast } from "sonner";
@@ -7,16 +8,18 @@ import { ErrorBlock, LoadingBlock } from "@/components/common";
 import { Tip } from "@/components/tip";
 import { ServerIcon } from "@/components/server-icon";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { FileImagePreview } from "@/components/file-image-preview";
+import { imageType } from "@/lib/file-preview";
 import { api, errorMessage } from "@/lib/api/client";
 import type { FileEntry, Server } from "@/lib/api/types";
 import { formatBytes, timeAgo } from "@/lib/format";
 
 const TEXT = /\.(txt|properties|json|ya?ml|toml|cfg|conf|ini|log|md|sh|xml|csv|mcmeta|lang|js|secret)$/i;
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
+const FileCodeEditor = lazy(() => import("@/components/file-code-editor"));
 
 type Prompt = { kind: "file" | "folder" } | { kind: "rename"; entry: FileEntry } | null;
 
@@ -29,6 +32,7 @@ export function FilesTab({ server }: { server: Server }) {
   const [prompt, setPrompt] = useState<Prompt>(null);
   const [name, setName] = useState("");
   const [editing, setEditing] = useState<{ path: string; content: string } | null>(null);
+  const [preview, setPreview] = useState<FileEntry | null>(null);
   const upload = useRef<HTMLInputElement>(null);
 
   const list = useQuery({
@@ -51,6 +55,11 @@ export function FilesTab({ server }: { server: Server }) {
       setQuery("");
       setSearch("");
       setDir(entry.path);
+      return;
+    }
+    if (imageType(entry.name)) {
+      if (entry.size > 10 * 1024 * 1024) { toast.info("Image previews are limited to 10 MB. Download this image instead."); return; }
+      setPreview(entry);
       return;
     }
     if (!TEXT.test(entry.name) || entry.size > 1024 * 1024) {
@@ -85,6 +94,14 @@ export function FilesTab({ server }: { server: Server }) {
   };
 
   const crumbs = dir ? dir.split("/") : [];
+  const saveFile = (content?: string) => {
+    if (!editing || run.isPending) return;
+    run.mutate(async () => {
+      await api.put(`${base}/content`, { ...editing, content: content ?? editing.content });
+      toast.success("File saved");
+      setEditing(null);
+    });
+  };
 
   return (
     <div className="panel">
@@ -215,31 +232,39 @@ export function FilesTab({ server }: { server: Server }) {
       </Dialog>
 
       <Dialog open={editing !== null} onOpenChange={(o) => { if (!o) setEditing(null); }}>
-        <DialogContent className="sm:max-w-3xl">
+        <DialogContent className="w-[calc(100%_-_2rem)] max-w-5xl sm:max-w-5xl">
           <DialogHeader>
             <DialogTitle className="truncate font-mono text-sm">{editing?.path}</DialogTitle>
+            <DialogDescription>Syntax highlighting, line numbers and find. Press Ctrl/⌘+S to save.</DialogDescription>
           </DialogHeader>
-          <Textarea
-            aria-label="File contents"
-            spellCheck={false}
-            className="h-[55vh] resize-none bg-background font-mono text-xs leading-relaxed"
-            value={editing?.content ?? ""}
-            onChange={(e) => setEditing((prev) => (prev ? { ...prev, content: e.target.value } : prev))}
-          />
+          <div className="min-w-0 overflow-hidden rounded-lg border bg-background">
+            <ClientOnly fallback={<LoadingBlock label="Loading editor…" />}>
+              <Suspense fallback={<LoadingBlock label="Loading editor…" />}>
+                {editing ? <FileCodeEditor path={editing.path} value={editing.content} onChange={(content) => setEditing((prev) => prev ? { ...prev, content } : prev)} onSave={saveFile} readOnly={run.isPending} /> : null}
+              </Suspense>
+            </ClientOnly>
+          </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
             <Button
-              onClick={() => {
-                if (!editing) return;
-                run.mutate(async () => {
-                  await api.put(`${base}/content`, editing);
-                  toast.success("File saved");
-                  setEditing(null);
-                });
-              }}
+              disabled={run.isPending}
+              onClick={() => saveFile()}
             >
               Save file
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={preview !== null} onOpenChange={(o) => { if (!o) setPreview(null); }}>
+        <DialogContent className="w-[calc(100%_-_2rem)] max-w-4xl sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle className="truncate pr-6 font-mono text-sm">{preview?.name}</DialogTitle>
+            <DialogDescription className="truncate">{preview?.path} · {formatBytes(preview?.size ?? 0)}</DialogDescription>
+          </DialogHeader>
+          {preview ? <FileImagePreview key={preview.path} serverId={server.id} path={preview.path} /> : null}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPreview(null)}>Close preview</Button>
+            <Button onClick={() => { if (preview) download(preview); }}><Download /> Download</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

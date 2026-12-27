@@ -6,6 +6,7 @@ import { ApiError, type ConsoleHandle, type ConsoleState } from "./client";
 import { validateAddonFile } from "../addon-upload";
 import { randomSeed, seedError, worldNameError } from "../worlds";
 import { javaFor } from "../format";
+import { imageType } from "../file-preview";
 import type {
   AuditEntry,
   Backup,
@@ -748,6 +749,14 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
     if (sub === "marketplace/versions") {
       return modrinthVersions(s, query.get("projectId") ?? "", query.get("compatible") === "1");
     }
+    if (sub === "marketplace/icon") {
+      if (query.get("source") !== "modrinth") throw new ApiError(503, "Hangar icons are available on your installed panel, not in this demo preview");
+      const id = query.get("projectId") ?? "";
+      const res = await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(id)}`);
+      if (!res.ok) throw new ApiError(502, "The plugin icon is unavailable");
+      const project = await res.json() as { icon_url?: string };
+      return { iconUrl: project.icon_url ?? null };
+    }
     if (sub === "addons/updates") return [];
     if (sub === "addons/upload" && method === "POST" && body instanceof FormData) {
       const kind = query.get("kind");
@@ -860,13 +869,13 @@ async function demoFiles(
     const dir = clean(query.get("path") ?? "");
     for (const f of raw.getAll("files")) if (f instanceof File) {
       const path = dir ? `${dir}/${f.name}` : f.name;
-      // Demo data stays in memory, but retain the icon bytes so navigation can preview it.
-      fs[path] = f.name === "server-icon.png" && f.type === "image/png" && f.size <= 5 * 1024 * 1024
+      // Demo uploads stay in memory; keep supported image bytes for the image preview.
+      fs[path] = imageType(f.name) && f.size <= 10 * 1024 * 1024
         ? await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => reject(new Error("Couldn't read the demo icon."));
-          reader.readAsDataURL(f);
+          reader.onerror = () => reject(new Error("Couldn't read the demo image."));
+          reader.readAsDataURL(new Blob([f], { type: imageType(f.name) ?? "image/png" }));
         }) : "";
     }
     return { ok: true };
