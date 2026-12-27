@@ -66,6 +66,10 @@ describe("Map tab", () => {
     expect(frame).toHaveAttribute("src", "/api/v1/map/abc123/#world:210:0:-340:250:0:0:0:0:perspective");
     expect(screen.queryByText("Nothing has been drawn yet, so the map is black")).toBeNull();
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-pointer-lock");
+    const newTab = screen.getByRole("link", { name: "Open in new tab" });
+    expect(newTab).toHaveAttribute("href", frame.getAttribute("src"));
+    expect(newTab).toHaveAttribute("target", "_blank");
+    expect(newTab).toHaveAttribute("rel", "noopener noreferrer");
     expect(api.post).toHaveBeenCalledWith("/servers/s1/map/session");
   });
 

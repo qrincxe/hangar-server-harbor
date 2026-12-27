@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { EmptyState, ErrorBlock, LoadingBlock, Section } from "@/components/common";
-import { Check, Download, Loader2, MapIcon, Maximize, Play, RefreshCw, ShieldCheck } from "@/components/icons";
+import { Check, Download, ExternalLink, Loader2, MapIcon, Maximize, Play, RefreshCw, ShieldCheck } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { LIVE, api, errorMessage } from "@/lib/api/client";
 import type { InstalledAddon, MapRefresh, MapStatus, MarketVersion, Server } from "@/lib/api/types";
@@ -323,6 +323,15 @@ function MapViewer({ server, status, notice }: { server: Server; status: MapStat
           >
             <Maximize /> Full screen
           </Button>
+          {session.data ? (
+            <Button variant="outline" size="sm" asChild>
+              <a href={session.data.url} target="_blank" rel="noopener noreferrer">
+                <ExternalLink /> Open in new tab
+              </a>
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" disabled><ExternalLink /> Open in new tab</Button>
+          )}
         </>
       }
     >
