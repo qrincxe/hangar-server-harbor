@@ -441,6 +441,9 @@ var proxyRules = []proxyRule{
 	{"PUT", "properties", "settings", "properties.update"},
 	{"GET", "players", "players", ""},
 	{"POST", "players", "players", "player.action"},
+	{"GET", "roster", "players", ""},
+	{"GET", "roster/player", "players", ""},
+	{"POST", "roster/action", "players", "player.manage"},
 	{"GET", "backups", "backups", ""},
 	{"GET", "backups/download", "backups", ""},
 	{"POST", "backups", "backups", "backup.create"},
@@ -458,6 +461,11 @@ var proxyRules = []proxyRule{
 	{"GET", "addons", "", ""},
 	{"DELETE", "addons", "", ""},
 }
+
+var (
+	playerAction = regexp.MustCompile(`^[a-z][a-z-]{1,23}$`)
+	auditName    = regexp.MustCompile(`^[A-Za-z0-9_.]{2,32}$`)
+)
 
 func addonPermission(kind string) string {
 	if kind == "mod" {
@@ -488,6 +496,16 @@ func (a *App) handleServerProxy(w http.ResponseWriter, r *http.Request, u *User)
 			auditAction = strings.TrimSuffix(permission, "s") + ".remove"
 		}
 	}
+	auditDetail := r.URL.Query().Get("file") + r.URL.Query().Get("name")
+	if r.Method == http.MethodPost && (rest == "players" || rest == "roster/action") {
+		// Record which player was changed and how, so it shows in Activity and in that player's history.
+		if do := r.URL.Query().Get("do"); playerAction.MatchString(do) {
+			auditAction = "player." + do
+		}
+		if name := r.URL.Query().Get("name"); !auditName.MatchString(name) {
+			auditDetail = ""
+		}
+	}
 	s, n, found := a.access(w, r, u, permission)
 	if !found {
 		return
@@ -510,7 +528,7 @@ func (a *App) handleServerProxy(w http.ResponseWriter, r *http.Request, u *User)
 		return
 	}
 	if auditAction != "" {
-		a.audit(u.Username, auditAction, s.Name, r.URL.Query().Get("file")+r.URL.Query().Get("name"), clientIP(r))
+		a.audit(u.Username, auditAction, s.Name, auditDetail, clientIP(r))
 	}
 	proxy := &httputil.ReverseProxy{
 		Transport: transportFor(n),

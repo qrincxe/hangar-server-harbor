@@ -19,9 +19,11 @@ import { Route as AuthenticatedGuideRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedNodesRouteImport } from './routes/_authenticated/nodes'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated/users'
+import { Route as AuthenticatedPlayersIndexRouteImport } from './routes/_authenticated/players.index'
 import { Route as AuthenticatedServersIndexRouteImport } from './routes/_authenticated/servers.index'
 import { Route as AuthenticatedServersServerIdRouteImport } from './routes/_authenticated/servers.$serverId'
 import { Route as AuthenticatedServersNewRouteImport } from './routes/_authenticated/servers.new'
+import { Route as AuthenticatedPlayersServerIdUuidRouteImport } from './routes/_authenticated/players.$serverId.$uuid'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -72,6 +74,12 @@ const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedPlayersIndexRoute =
+  AuthenticatedPlayersIndexRouteImport.update({
+    id: '/players/',
+    path: '/players/',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedServersIndexRoute =
   AuthenticatedServersIndexRouteImport.update({
     id: '/servers/',
@@ -89,6 +97,12 @@ const AuthenticatedServersNewRoute = AuthenticatedServersNewRouteImport.update({
   path: '/servers/new',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedPlayersServerIdUuidRoute =
+  AuthenticatedPlayersServerIdUuidRouteImport.update({
+    id: '/players/$serverId/$uuid',
+    path: '/players/$serverId/$uuid',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -102,7 +116,9 @@ export interface FileRoutesByFullPath {
   '/users': typeof AuthenticatedUsersRoute
   '/servers/$serverId': typeof AuthenticatedServersServerIdRoute
   '/servers/new': typeof AuthenticatedServersNewRoute
+  '/players/': typeof AuthenticatedPlayersIndexRoute
   '/servers/': typeof AuthenticatedServersIndexRoute
+  '/players/$serverId/$uuid': typeof AuthenticatedPlayersServerIdUuidRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -116,7 +132,9 @@ export interface FileRoutesByTo {
   '/users': typeof AuthenticatedUsersRoute
   '/servers/$serverId': typeof AuthenticatedServersServerIdRoute
   '/servers/new': typeof AuthenticatedServersNewRoute
+  '/players': typeof AuthenticatedPlayersIndexRoute
   '/servers': typeof AuthenticatedServersIndexRoute
+  '/players/$serverId/$uuid': typeof AuthenticatedPlayersServerIdUuidRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -132,7 +150,9 @@ export interface FileRoutesById {
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/_authenticated/servers/$serverId': typeof AuthenticatedServersServerIdRoute
   '/_authenticated/servers/new': typeof AuthenticatedServersNewRoute
+  '/_authenticated/players/': typeof AuthenticatedPlayersIndexRoute
   '/_authenticated/servers/': typeof AuthenticatedServersIndexRoute
+  '/_authenticated/players/$serverId/$uuid': typeof AuthenticatedPlayersServerIdUuidRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -148,7 +168,9 @@ export interface FileRouteTypes {
     | '/users'
     | '/servers/$serverId'
     | '/servers/new'
+    | '/players/'
     | '/servers/'
+    | '/players/$serverId/$uuid'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -162,7 +184,9 @@ export interface FileRouteTypes {
     | '/users'
     | '/servers/$serverId'
     | '/servers/new'
+    | '/players'
     | '/servers'
+    | '/players/$serverId/$uuid'
   id:
     | '__root__'
     | '/'
@@ -177,7 +201,9 @@ export interface FileRouteTypes {
     | '/_authenticated/users'
     | '/_authenticated/servers/$serverId'
     | '/_authenticated/servers/new'
+    | '/_authenticated/players/'
     | '/_authenticated/servers/'
+    | '/_authenticated/players/$serverId/$uuid'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -259,6 +285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/players/': {
+      id: '/_authenticated/players/'
+      path: '/players'
+      fullPath: '/players/'
+      preLoaderRoute: typeof AuthenticatedPlayersIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/servers/': {
       id: '/_authenticated/servers/'
       path: '/servers'
@@ -280,6 +313,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedServersNewRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/players/$serverId/$uuid': {
+      id: '/_authenticated/players/$serverId/$uuid'
+      path: '/players/$serverId/$uuid'
+      fullPath: '/players/$serverId/$uuid'
+      preLoaderRoute: typeof AuthenticatedPlayersServerIdUuidRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
@@ -292,7 +332,9 @@ interface AuthenticatedRouteChildren {
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedServersServerIdRoute: typeof AuthenticatedServersServerIdRoute
   AuthenticatedServersNewRoute: typeof AuthenticatedServersNewRoute
+  AuthenticatedPlayersIndexRoute: typeof AuthenticatedPlayersIndexRoute
   AuthenticatedServersIndexRoute: typeof AuthenticatedServersIndexRoute
+  AuthenticatedPlayersServerIdUuidRoute: typeof AuthenticatedPlayersServerIdUuidRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -304,7 +346,9 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedServersServerIdRoute: AuthenticatedServersServerIdRoute,
   AuthenticatedServersNewRoute: AuthenticatedServersNewRoute,
+  AuthenticatedPlayersIndexRoute: AuthenticatedPlayersIndexRoute,
   AuthenticatedServersIndexRoute: AuthenticatedServersIndexRoute,
+  AuthenticatedPlayersServerIdUuidRoute: AuthenticatedPlayersServerIdUuidRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

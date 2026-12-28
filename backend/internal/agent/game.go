@@ -156,6 +156,11 @@ func (a *Agent) handlePlayersAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tpl, found := playerCommands[body.Action]
+	// The panel records the name and action from the address; they must be the ones carried out.
+	q := r.URL.Query()
+	if (q.Get("name") != "" && q.Get("name") != body.Player) || (q.Get("do") != "" && q.Get("do") != body.Action) {
+		found = false
+	}
 	if !found || !playerName.MatchString(body.Player) {
 		failErr(w, bad("invalid player or action"))
 		return

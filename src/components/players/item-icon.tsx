@@ -1,0 +1,145 @@
+import { useState } from "react";
+
+import { LIVE } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
+
+// Minecraft item pictures. Every item gets a small pixel drawing made in code (its shape from the
+// kind of item, its colour from the material), so the inventory reads offline and in the demo.
+// A real panel also asks a public icon site for the game's own picture and shows it once loaded.
+// Colours here are pixel data for the drawings, not interface colours.
+
+// . empty · k outline · c light · a main · b dark · h handle · i handle dark · w pale
+const SHAPES = {
+  sword: ["..........kk", ".........kck", "........kcak", ".......kcak.", "......kcak..", ".k...kcak...", ".kk.kcak....", "..kkcak.....", "..khkk......", ".khikk......", "khi..kk.....", "kk.........."],
+  pickaxe: ["..kkkkkk....", ".kccaaabk...", "..kkkkhabk..", ".....khkak..", "....khi.kak.", "...khi..kbk.", "..khi...kbk.", ".khi.....k..", "khi.........", "ki..........", "............", "............"],
+  axe: [".....kkk....", "....kcaak...", "...kcaahk...", "...kaahik...", "...kbkhi....", "....khi.....", "...khi......", "..khi.......", ".khi........", "khi.........", "ki..........", "............"],
+  shovel: [".......kkk..", "......kcaak.", "......kaaak.", "......kaabk.", ".....khkkk..", "....khi.....", "...khi......", "..khi.......", ".khi........", "khi.........", "ki..........", "............"],
+  hoe: ["....kkkkk...", "...kcaaak...", "....kkhkk...", ".....khi....", "....khi.....", "...khi......", "..khi.......", ".khi........", "khi.........", "ki..........", "............", "............"],
+  helmet: ["............", "..kkkkkkkk..", ".kccaaaaabk.", ".kcaaaaaabk.", ".kaaaaaaabk.", ".kaakkkkabk.", ".kak....kbk.", ".kak....kbk.", ".kkk....kkk.", "............", "............", "............"],
+  chestplate: ["............", ".kk......kk.", "kcakk..kkabk", "kcaaakkaaabk", ".kkaaaaaakk.", "..kcaaaabk..", "..kcaaaabk..", "..kcaaaabk..", "..kaaaabbk..", "..kkkkkkkk..", "............", "............"],
+  leggings: ["............", "..kkkkkkkk..", "..kcaaaabk..", "..kcaaaabk..", "..kcakkabk..", "..kak..kbk..", "..kak..kbk..", "..kak..kbk..", "..kak..kbk..", "..kkk..kkk..", "............", "............"],
+  boots: ["............", "............", "..kkk..kkk..", "..kak..kak..", "..kak..kak..", "..kak..kak..", ".kcak..kack.", "kcaak..kaack", "kabbk..kbbak", "kkkkk..kkkkk", "............", "............"],
+  bow: [".....kkk....", "....khhk....", "...khk.w....", "..khk..w....", "..kik..w....", "..kik..w....", "..khk..w....", "...khk.w....", "....khhk....", ".....kkk....", "............", "............"],
+  ingot: ["............", "............", "....kkkkkk..", "...kccccak..", "..kccaaabkk.", ".kcaaaabkbk.", ".kaaaabkbbk.", ".kkkkkkbbk..", "..kbbbbkk...", "...kkkkk....", "............", "............"],
+  gem: ["............", "....kkkk....", "...kccack...", "..kccaaabk..", ".kcaaaaaabk.", ".kaaaaaabbk.", "..kaaaabbk..", "...kaabbk...", "....kabk....", ".....kk.....", "............", "............"],
+  food: ["............", "......kk....", ".....kh.....", "...kkkkkk...", "..kccaaaak..", ".kcaaaaaabk.", ".kaaaaaaabk.", ".kaaaaaabbk.", ".kaaaaabbbk.", "..kaabbbbk..", "...kkkkkk...", "............"],
+  bottle: ["............", "....kkkk....", "....khhk....", ".....kk.....", "....kwwk....", "...kwccwk...", "..kwcaaawk..", "..kcaaaabk..", "..kaaaabbk..", "...kabbbk...", "....kkkk....", "............"],
+  book: ["............", "..kkkkkkkk..", ".kcaaaaaawk.", ".kcaaaaaawk.", ".kcaakkaawk.", ".kcaaaaaawk.", ".kcaaaaaawk.", ".kcaaaaaawk.", ".kbbbbbbbwk.", ".kwwwwwwwwk.", "..kkkkkkkk..", "............"],
+  rod: ["..........kk", ".........kck", "........kcak", ".......kcak.", "......kcak..", ".....kcak...", "....kcak....", "...kcak.....", "..kcak......", ".kcak.......", "kcak........", "kkk........."],
+  block: ["....cccc....", "..cccccccc..", "cccccccccccc", "aaccccccccbb", "aaaaccccbbbb", "aaaaaabbbbbb", "aaaaaabbbbbb", "aaaaaabbbbbb", "aaaaaabbbbbb", "..aaaabbbb..", "....aabb....", "............"],
+} as const;
+type Shape = keyof typeof SHAPES;
+
+const MATERIAL: Record<string, string> = {
+  wooden: "#9c7a4a", stone: "#8e8e8e", iron: "#d6d6d6", golden: "#f2cf3d", diamond: "#4cdcd2", netherite: "#4d464a",
+  leather: "#a0603b", chainmail: "#a8adb3", copper: "#d87a52", turtle: "#47b85a",
+};
+const DYES: Record<string, string> = {
+  white: "#e9ecec", orange: "#f07613", magenta: "#bd44b3", light_blue: "#3aafd9", yellow: "#f8c627", lime: "#70b919", pink: "#ed8dac",
+  light_gray: "#8e8e86", gray: "#3e4447", cyan: "#158991", purple: "#792aac", blue: "#35399d", brown: "#724728", green: "#546d1b",
+  red: "#a12722", black: "#141519",
+};
+// First match wins, so more specific words come first.
+const WORDS: [string, string][] = [
+  ["golden_apple", "#f2cf3d"], ["golden_carrot", "#f2b63d"], ["grass", "#6aad42"], ["leaves", "#3f8a2f"], ["sapling", "#4f9a35"], ["dirt", "#8a5f3c"],
+  ["deepslate", "#4d4d52"], ["cobblestone", "#7b7b7b"], ["stone", "#8a8a8a"], ["gravel", "#857f7b"], ["andesite", "#888a88"],
+  ["spruce", "#6b4f2e"], ["birch", "#d5c58a"], ["oak", "#a8834d"], ["planks", "#a8834d"], ["log", "#6f5433"], ["chest", "#a06d2c"],
+  ["crafting", "#a8834d"], ["ladder", "#a8834d"], ["bookshelf", "#a8834d"], ["sand", "#dfd3a0"], ["glass", "#cfe8ef"], ["obsidian", "#2a2038"],
+  ["tnt", "#d9432f"], ["redstone", "#d21f1f"], ["lapis", "#2b5fc7"], ["emerald", "#2fd06a"], ["diamond", "#4cdcd2"], ["netherite", "#4d464a"],
+  ["gold", "#f2cf3d"], ["iron", "#d6d6d6"], ["charcoal", "#3a3530"], ["coal", "#2f2f35"], ["copper", "#d87a52"], ["quartz", "#ece6dc"],
+  ["amethyst", "#a678f1"], ["netherrack", "#7a2f2f"], ["nether_star", "#e6f0d0"], ["end_stone", "#dcdc9a"], ["ender", "#1f7a6a"],
+  ["water", "#3f76e4"], ["lava", "#e8731d"], ["milk", "#f2f2f2"], ["snow", "#eef6ff"], ["ice", "#a9cdf5"], ["bread", "#c9913f"],
+  ["wheat", "#d5b84a"], ["cooked", "#9a5a35"], ["beef", "#c04a3f"], ["porkchop", "#e58a8a"], ["chicken", "#eac7b0"], ["mutton", "#c2554b"],
+  ["salmon", "#d86a54"], ["cod", "#c9a57c"], ["apple", "#d9342b"], ["carrot", "#ea8b23"], ["potato", "#c9a35a"], ["melon", "#7fbf3f"],
+  ["berries", "#b3243a"], ["cookie", "#c98a45"], ["pie", "#d9933a"], ["cake", "#f0e6dc"], ["torch", "#f6c343"], ["lantern", "#e8a83a"],
+  ["bone", "#e8e6da"], ["arrow", "#c9c9c9"], ["blaze", "#f0a81f"], ["experience", "#b6f23c"], ["potion", "#c653d9"], ["enchanted_book", "#8a5ad6"],
+  ["book", "#7a4a2a"], ["paper", "#e8e2cf"], ["map", "#e3d6a8"], ["totem", "#f0d469"], ["elytra", "#8a8fb8"], ["shield", "#8a6a3a"],
+  ["bucket", "#d6d6d6"], ["string", "#eeeeee"], ["feather", "#f2f2f2"], ["slime", "#7fd45f"], ["honey", "#e8a21f"], ["prismarine", "#5fb8a5"],
+  ["brick", "#a8553f"], ["terracotta", "#b0694a"], ["clay", "#a2a8b8"], ["gunpowder", "#6a6a6a"], ["ghast", "#dfeef0"], ["flint", "#3a3a3f"],
+  ["sugar", "#8fc76a"], ["sponge", "#c9c94a"], ["furnace", "#7b7b7b"], ["anvil", "#4a4a4f"], ["hopper", "#4a4a4f"], ["piston", "#9a8a5a"],
+  ["beacon", "#7fe0e0"], ["enchanting", "#3a2a4f"], ["rail", "#8a7a5a"], ["minecart", "#9a9a9a"], ["boat", "#a8834d"], ["bed", "#a12722"],
+  ["compass", "#b03a3a"], ["clock", "#f2cf3d"], ["spyglass", "#d87a52"], ["name_tag", "#d5c58a"], ["lead", "#b08a5a"], ["saddle", "#c06a2a"],
+  ["firework", "#d9432f"], ["shears", "#c9c9c9"], ["trident", "#4ca89a"], ["mace", "#8a8a9a"], ["scaffolding", "#d5b46a"], ["shulker", "#9a6a9a"],
+];
+
+const FOODS = ["apple", "bread", "beef", "porkchop", "chicken", "mutton", "cod", "salmon", "carrot", "potato", "cookie", "melon_slice", "stew", "pie", "berries", "rabbit", "cake"];
+const GEMS = ["diamond", "emerald", "amethyst_shard", "quartz", "lapis_lazuli", "ender_pearl", "ender_eye", "redstone", "coal", "charcoal", "flint", "nether_star", "prismarine_shard", "slime_ball", "ghast_tear", "gunpowder", "blaze_powder", "bone_meal", "totem_of_undying", "compass", "clock"];
+const BOTTLES = ["potion", "bottle", "bucket"];
+const BOOKS = ["book", "paper", "map", "name_tag"];
+const RODS = ["stick", "blaze_rod", "bone", "arrow", "torch", "end_rod", "trident", "lead", "string", "feather", "spyglass", "firework_rocket", "mace", "shears", "flint_and_steel"];
+
+function shapeOf(id: string): Shape {
+  const piece = id.slice(id.lastIndexOf("_") + 1);
+  if (piece === "sword" || piece === "pickaxe" || piece === "axe" || piece === "shovel" || piece === "hoe" || piece === "helmet" || piece === "chestplate" || piece === "leggings" || piece === "boots") return piece;
+  if (id === "bow" || id === "crossbow" || id === "fishing_rod") return "bow";
+  if (id === "shield" || id === "elytra") return "chestplate";
+  if (id.endsWith("_ingot") || id.endsWith("_nugget") || id === "netherite_scrap" || id === "brick" || id === "nether_brick") return "ingot";
+  if (BOTTLES.some((w) => id.endsWith(w))) return "bottle";
+  if (BOOKS.some((w) => id === w || id.endsWith(`_${w}`))) return "book";
+  if (FOODS.some((w) => id === w || id.endsWith(`_${w}`) || id.startsWith(`${w}_`)) && !id.endsWith("_block")) return "food";
+  if (GEMS.includes(id)) return "gem";
+  if (RODS.includes(id)) return "rod";
+  return "block";
+}
+
+function hash(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+function colourOf(id: string): string {
+  const material = MATERIAL[id.slice(0, id.indexOf("_"))];
+  if (material && shapeOf(id) !== "block") return material;
+  for (const [dye, colour] of Object.entries(DYES)) if (id.startsWith(`${dye}_`)) return colour;
+  for (const [word, colour] of WORDS) if (id.includes(word)) return colour;
+  const h = hash(id);
+  return `hsl(${h % 360} 28% ${44 + (h % 14)}%)`;
+}
+
+const shade = (colour: string, towards: string, amount: number) => `color-mix(in oklab, ${colour} ${100 - amount}%, ${towards} ${amount}%)`;
+
+function PixelItem({ id }: { id: string }) {
+  const rows = SHAPES[shapeOf(id)];
+  const main = colourOf(id);
+  const fills: Record<string, string> = {
+    a: main, b: shade(main, "#000000", 30), c: shade(main, "#ffffff", 32), k: shade(main, "#000000", 68),
+    h: "#8a6a3a", i: "#5c4424", w: "#e6e6e6",
+  };
+  const cells: { x: number; y: number; fill: string }[] = [];
+  rows.forEach((row, y) => {
+    [...row].forEach((c, x) => {
+      const fill = fills[c];
+      if (fill) cells.push({ x, y, fill });
+    });
+  });
+  return (
+    <svg viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true" className="size-full">
+      {cells.map((c) => (
+        <rect key={`${c.x}-${c.y}`} x={c.x} y={c.y} width={1} height={1} fill={c.fill} />
+      ))}
+    </svg>
+  );
+}
+
+/** One item's picture. Decorative: the item's name is given by the slot around it. */
+export function ItemIcon({ id, enchanted = false, className }: { id: string; enchanted?: boolean; className?: string | undefined }) {
+  const key = id.replace(/^minecraft:/, "");
+  const [state, setState] = useState<"waiting" | "loaded" | "failed">("waiting");
+  const remote = LIVE && /^[a-z0-9_]+$/.test(key) && state !== "failed";
+  return (
+    <span className={cn("relative block size-8 shrink-0", enchanted && "[filter:drop-shadow(0_0_3px_#b06cff)]", className)}>
+      {state !== "loaded" ? <PixelItem id={key} /> : null}
+      {remote ? (
+        <img
+          src={`https://mc.nerothe.com/img/1.21.8/minecraft_${key}.png`}
+          alt=""
+          loading="lazy"
+          onLoad={() => setState("loaded")}
+          onError={() => setState("failed")}
+          className={cn("absolute inset-0 size-full [image-rendering:pixelated]", state !== "loaded" && "opacity-0")}
+        />
+      ) : null}
+    </span>
+  );
+}

@@ -38,6 +38,10 @@ type Agent struct {
 	consoleSend func(id, command string) (string, error)
 	// mapRefreshed is when each server's map was last told to catch up.
 	mapRefreshed map[string]time.Time
+	// rosterCache holds parsed player files until they change; rosterSaved is when each
+	// server was last asked to write its players to disk.
+	rosterCache map[string]rosterCached
+	rosterSaved map[string]time.Time
 }
 
 func New(root, token, dockerSocket string) (*Agent, error) {
@@ -108,6 +112,10 @@ func (a *Agent) Handler() http.Handler {
 	mux.HandleFunc("PUT "+s+"/properties", a.handlePropsPut)
 	mux.HandleFunc("GET "+s+"/players", a.handlePlayersGet)
 	mux.HandleFunc("POST "+s+"/players", a.handlePlayersAction)
+	mux.HandleFunc("GET "+s+"/roster", a.handleRoster)
+	mux.HandleFunc("GET "+s+"/roster/player", a.handleRosterPlayer)
+	mux.HandleFunc("GET "+s+"/roster/history", a.handleRosterHistory)
+	mux.HandleFunc("POST "+s+"/roster/action", a.handleRosterAction)
 	mux.HandleFunc("GET "+s+"/addons", a.handleAddonsList)
 	mux.HandleFunc("POST "+s+"/addons", a.handleAddonsInstall)
 	mux.HandleFunc("POST "+s+"/addons/upload", a.handleAddonUpload)

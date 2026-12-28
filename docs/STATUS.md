@@ -17,12 +17,22 @@ self-hosted build is simulated: unbuilt features are simply absent from the UI.
   Hangar; search, versions, compatibility check, dependencies, checksum, updates, remove),
   backups (create, restore, download, delete), schedules (restart, backup with retention,
   command, start, stop), settings (version, Java, limits, environment, restart policy).
+- Player Management (side menu): every player the active world knows, with search by name or
+  UUID, online/offline filter and sorting; per player an overview, a Minecraft-style inventory
+  and Ender Chest (add, remove, move, change quantity, clear), statistics, potion effects,
+  history, and actions (teleport, heal, feed, kill, freeze, god mode, game mode, exact health,
+  experience). Read from the world's player and statistics files; changed through fixed console
+  commands while the player is online; needs no plugin. Works with the `players` permission and
+  every change is written to the audit log with the player's name.
 - Multi-node: add node with a short-lived token, remote agent, health, maintenance mode,
   reconnect, removal.
 - install / update / repair / uninstall scripts and Docker Compose.
 
 ## Not built yet
 
+- Player Management limits, because Minecraft has no command for them: ping, an exact hunger
+  level, flight (available only when EssentialsX is installed), and changing a player who is
+  offline. A companion plugin would be needed for these.
 - SFTP access per server.
 - MySQL/MariaDB database management.
 - Importing existing servers and migrating servers between nodes.

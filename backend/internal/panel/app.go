@@ -123,6 +123,7 @@ func (a *App) Handler() http.Handler {
 	api("PATCH /servers/{id}/schedules/{sid}", anyone(a.handleSchedulesUpdate))
 	api("DELETE /servers/{id}/schedules/{sid}", anyone(a.handleSchedulesDelete))
 	api("POST /servers/{id}/map/session", anyone(a.handleMapSession))
+	api("GET /servers/{id}/roster/history", anyone(a.handlePlayerHistory))
 	// The map viewer is opened with a short-lived link instead of the login cookie: see mapview.go.
 	api("GET /map/{token}/{path...}", a.handleMapFile)
 	// Everything else under a server is checked for permission, then passed to its node.

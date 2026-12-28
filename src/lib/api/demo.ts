@@ -4,6 +4,7 @@
 
 import { ApiError, type ConsoleHandle, type ConsoleState } from "./client";
 import { validateAddonFile } from "../addon-upload";
+import { demoPlayers } from "./demo-players";
 import { randomSeed, seedError, worldNameError } from "../worlds";
 import { javaFor } from "../format";
 import { imageType } from "../file-preview";
@@ -628,6 +629,10 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
         return props[s.id];
       }
       return p;
+    }
+    if (sub === "roster" || sub.startsWith("roster/")) {
+      const ctx = { serverId: s.id, serverName: s.name, running: s.status === "running", online: listsFor(s.id).online, max: s.maxPlayers, uuidOf: fakeUuid, log };
+      return demoPlayers(ctx, method, sub, query, b);
     }
     if (sub === "players") {
       const l = listsFor(s.id);

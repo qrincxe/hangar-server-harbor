@@ -211,6 +211,40 @@
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 28%), inset 0 -1px 0 oklch(0 0 0 / 25%);
 }
 
+/* Minecraft inventory window: a bevelled stone panel with sunken slots. Blocky on purpose. */
+@utility mc-inventory {
+  border-radius: 6px;
+  background-color: oklch(0.31 0.006 250);
+  box-shadow: inset 2px 2px 0 oklch(1 0 0 / 15%), inset -2px -2px 0 oklch(0 0 0 / 45%), 0 0 0 1px oklch(0 0 0 / 70%), 0 14px 32px oklch(0 0 0 / 35%);
+}
+@utility mc-slot {
+  position: relative;
+  aspect-ratio: 1;
+  background-color: oklch(0.2 0.005 250);
+  box-shadow: inset 2px 2px 0 oklch(0 0 0 / 55%), inset -2px -2px 0 oklch(1 0 0 / 13%);
+  transition: background-color 120ms ease;
+  &:is(button):hover,
+  &:is(button):focus-visible {
+    background-color: oklch(0.37 0.008 250);
+    outline: none;
+  }
+  &[data-selected="true"] {
+    background-color: color-mix(in oklab, var(--primary) 26%, oklch(0.2 0.005 250));
+    box-shadow: inset 0 0 0 2px var(--primary);
+  }
+  &[data-target="true"] {
+    box-shadow: inset 2px 2px 0 oklch(0 0 0 / 55%), inset -2px -2px 0 oklch(1 0 0 / 13%), inset 0 0 0 1px color-mix(in oklab, var(--primary) 55%, transparent);
+  }
+}
+/* Item counts sit bottom-right in white with a hard shadow, as in the game. */
+@utility mc-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: oklch(1 0 0);
+  text-shadow: 1.5px 1.5px 0 oklch(0.25 0 0);
+}
+
 @utility gloss-edge {
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 4%);
 }

@@ -14,6 +14,7 @@ import { useServers, useStatus } from "@/hooks/use-panel";
 import { api } from "@/lib/api/client";
 import type { Dashboard, NodeInfo } from "@/lib/api/types";
 import { formatBytes, formatPercent, formatRate, ratio, timeAgo } from "@/lib/format";
+import { PLAYER_ACTION_LABELS } from "@/lib/players";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -57,6 +58,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "files.delete": "Deleted files on",
   "files.upload": "Uploaded files to",
   "console.command": "Ran a command on",
+  ...PLAYER_ACTION_LABELS,
   "schedule.run": "Ran scheduled task on",
 };
 

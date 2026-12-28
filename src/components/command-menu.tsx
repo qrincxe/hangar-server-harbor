@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useServers } from "@/hooks/use-panel";
 
 export interface CommandPage {
-  to: "/dashboard" | "/servers" | "/nodes" | "/users" | "/activity" | "/guide" | "/settings";
+  to: "/dashboard" | "/servers" | "/players" | "/nodes" | "/users" | "/activity" | "/guide" | "/settings";
   label: string;
   icon: SolarIcon;
 }

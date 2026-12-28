@@ -69,3 +69,27 @@ func TestLimiter(t *testing.T) {
 		t.Error("fourth attempt within the window must be refused")
 	}
 }
+
+func TestPlayerAuditNames(t *testing.T) {
+	for _, ok := range []string{"heal", "item-set", "tp-here", "whitelist-add"} {
+		if !playerAction.MatchString(ok) {
+			t.Errorf("%q is a player action name", ok)
+		}
+	}
+	for _, bad := range []string{"", "Heal", "x", "a b", "kill;stop", "../x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"} {
+		if playerAction.MatchString(bad) {
+			t.Errorf("%q must not be recorded as an action", bad)
+		}
+	}
+	if auditName.MatchString("Steve' OR 1=1") || !auditName.MatchString("Notch_Fan") {
+		t.Error("only real player names are recorded")
+	}
+	for action, kind := range map[string]string{
+		"player.item-move": "inventory", "player.clear": "inventory", "player.tp-to": "teleport", "player.gamemode": "gamemode",
+		"player.ban": "moderation", "player.heal": "admin", "player.effect-add": "admin",
+	} {
+		if got := playerEventKind(action); got != kind {
+			t.Errorf("playerEventKind(%s) = %s, want %s", action, got, kind)
+		}
+	}
+}

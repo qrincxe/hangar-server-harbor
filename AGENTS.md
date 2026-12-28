@@ -62,3 +62,7 @@ use the editor.
 - Load Monaco only through the lazy file-editor component behind ClientOnly, bundling its workers locally and configuring the loader with the imported editor. Why: file contents must never be sent to a CDN and standalone VPS panels must not depend on a remote editor loader.
 
 - CurseForge uses the panel’s private VPS key for API requests and transient authenticated node download requests, never browser responses or persisted add-on metadata; only official forgecdn hosts may receive the header, including redirects. Why: current CurseForge CDN downloads require authentication without exposing the key.
+
+- Player Management reads players from the active world's own player and statistics files (`backend/internal/agent/roster.go`) and changes them only through the fixed, version-aware console commands in `roster_actions.go`, built from checked names, slots, item IDs and numbers; it needs no plugin. Why: one path works on Paper, Spigot and Purpur, and the agent never passes caller text to the console. What Minecraft has no command for (exact hunger, ping, flight without EssentialsX) is shown as unavailable, never faked.
+
+- Minecraft item pictures are drawn in code in `src/components/players/item-icon.tsx`; the game's own icons are fetched from a public icon site only when `LIVE`, over the drawn one. Why: same offline and demo rule as player faces.

@@ -1,7 +1,8 @@
 import { PlayerHead } from "@/components/pixel-art";
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, LogOut, ShieldCheck, ShieldOff, UserCheck, UserPlus, UserX, Users } from "@/components/icons";
+import { Ban, Gamepad2, LogOut, ShieldCheck, ShieldOff, UserCheck, UserPlus, UserX, Users } from "@/components/icons";
 import { toast } from "sonner";
 
 import { EmptyState, ErrorBlock, LoadingBlock, Section } from "@/components/common";
@@ -37,7 +38,7 @@ export function PlayersTab({ server }: { server: Server }) {
   const running = server.status === "running";
   const players = useQuery({ queryKey: ["players", server.id], queryFn: () => api.get<PlayerLists>(path), refetchInterval: 8000 });
   const act = useMutation({
-    mutationFn: (v: { action: Action; player: string }) => api.post(path, v),
+    mutationFn: (v: { action: Action; player: string }) => api.post(`${path}?name=${encodeURIComponent(v.player)}&do=${v.action}`, v),
     onSuccess: () => {
       toast.success("Done");
       void qc.invalidateQueries({ queryKey: ["players", server.id] });
@@ -59,7 +60,14 @@ export function PlayersTab({ server }: { server: Server }) {
           The server is not running. Player actions are sent through the server, so start it to make changes.
         </p>
       ) : null}
-      <Section title={`Online · ${p.online.length} / ${p.max}`}>
+      <Section
+        title={`Online · ${p.online.length} / ${p.max}`}
+        actions={
+          <Button asChild variant="outline" size="sm">
+            <Link to="/players" search={{ server: server.id }}><Gamepad2 /> Player Management</Link>
+          </Button>
+        }
+      >
         {p.online.length === 0 ? (
           <EmptyState icon={Users} title="Nobody is online" />
         ) : (

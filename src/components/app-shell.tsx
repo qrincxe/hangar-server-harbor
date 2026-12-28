@@ -8,6 +8,7 @@ import {
   CircleHelp,
   Compass,
   FlaskConical,
+  Gamepad2,
   HardDrive,
   LayoutDashboard,
   LogOut,
@@ -56,6 +57,7 @@ import type { User } from "@/lib/api/types";
 const NAV = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "operator", "user"] },
   { to: "/servers", label: "Servers", icon: ServerIcon, roles: ["admin", "operator", "user"] },
+  { to: "/players", label: "Player Management", icon: Gamepad2, roles: ["admin", "operator", "user"] },
   { to: "/nodes", label: "Nodes", icon: HardDrive, roles: ["admin"] },
   { to: "/users", label: "Users", icon: Users, roles: ["admin"] },
   { to: "/activity", label: "Activity", icon: Activity, roles: ["admin", "operator"] },
