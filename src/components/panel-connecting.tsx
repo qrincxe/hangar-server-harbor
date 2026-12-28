@@ -13,7 +13,7 @@ export function PanelConnecting() {
         <div className="mc-connect-scene" aria-hidden="true">
           <div className="mc-connect-shadow" />
           <div className="mc-connect-ground">
-            {Array.from({ length: 12 }, (_, i) => <BlockIcon key={i} software="vanilla" className="size-8 rounded-none border-0" />)}
+            {Array.from({ length: 12 }, (_, i) => <BlockIcon key={i} software="vanilla" className="size-6 rounded-none border-0" />)}
           </div>
           <img
             src={LIVE ? "/images/chicken-run.webp" : chickenAsset.url}
@@ -25,10 +25,10 @@ export function PanelConnecting() {
             className="mc-connect-runner"
           />
         </div>
-        <p className="mt-6 text-xs font-medium uppercase tracking-[0.24em] text-primary">MinePanel</p>
-        <h1 className="mt-2 font-pixel text-2xl text-foreground sm:text-3xl">Connecting to your panel…</h1>
-        <p className="mt-3 text-sm text-muted-foreground">Getting your dashboard ready.</p>
-        <div className="mt-6 h-2 w-48 overflow-hidden border border-primary/25 bg-muted" aria-hidden="true">
+        <p className="mt-4 text-[0.65rem] font-medium uppercase tracking-[0.24em] text-primary">MinePanel</p>
+        <h1 className="mt-2 font-pixel text-lg text-foreground sm:text-xl">Connecting to your panel…</h1>
+        <p className="mt-2 text-xs text-muted-foreground">Getting your dashboard ready.</p>
+        <div className="mt-4 h-1.5 w-40 overflow-hidden border border-primary/25 bg-muted" aria-hidden="true">
           <div className="mc-connect-sweep h-full w-1/3 bg-primary" />
         </div>
       </div>
