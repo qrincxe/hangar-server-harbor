@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Plus } from "@/components/icons";
 import { ItemIcon } from "@/components/players/item-icon";
+import { itemInVersion, maxStack } from "@/lib/item-textures";
 import { SlotTooltip } from "@/components/players/slot-tooltip";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -29,8 +30,10 @@ function useCreative(open: boolean): Creative | null {
   return data;
 }
 
-export function AddItemDialog({ slot, pending, onClose, onAdd }: { slot: string | null; pending: boolean; onClose: () => void; onAdd: (item: string, count: number) => void }) {
-  const data = useCreative(slot !== null);
+export function AddItemDialog({ slot, pending, version = "", onClose, onAdd }: { slot: string | null; pending: boolean; version?: string; onClose: () => void; onAdd: (item: string, count: number) => void }) {
+  const all = useCreative(slot !== null);
+  // Only what the server's Minecraft version has; an unknown version shows everything.
+  const data = useMemo(() => (all ? { ...all, tabs: all.tabs.map((t) => ({ ...t, items: t.items.filter((id) => itemInVersion(id, version)) })) } : null), [all, version]);
   const [tab, setTab] = useState("building_blocks");
   const [text, setText] = useState("");
   const [picked, setPicked] = useState("");
@@ -51,7 +54,8 @@ export function AddItemDialog({ slot, pending, onClose, onAdd }: { slot: string 
   // An exact ID is offered only when nothing in the game's list matches what was typed.
   const custom = tab === SEARCH && asId && items.length === 0 && ITEM_ID.test(typed.replace(/\s+/g, "_")) ? typed.replace(/\s+/g, "_") : "";
   const amount = Number(count);
-  const valid = picked !== "" && Number.isInteger(amount) && amount >= 1 && amount <= 99;
+  const most = picked ? maxStack(picked) : 64;
+  const valid = picked !== "" && Number.isInteger(amount) && amount >= 1 && amount <= most;
   const title = tab === SEARCH ? (data?.search.name ?? "Search Items") : (data?.tabs.find((t) => t.key === tab)?.name ?? "");
 
   const open = (key: string) => {
@@ -155,7 +159,7 @@ export function AddItemDialog({ slot, pending, onClose, onAdd }: { slot: string 
           </p>
           <label className="flex items-center gap-2 text-sm">
             Quantity
-            <Input aria-label="Quantity" type="number" min={1} max={99} className="h-9 w-20" value={count} onChange={(e) => setCount(e.target.value)} />
+            <Input aria-label="Quantity" type="number" min={1} max={most} className="h-9 w-20" value={count} onChange={(e) => setCount(e.target.value)} />
           </label>
         </div>
         {data ? (

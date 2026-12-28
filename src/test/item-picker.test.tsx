@@ -28,10 +28,13 @@ describe("Item picker", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "Combat" }));
     const options = within(screen.getByRole("listbox", { name: "Items" })).getAllByRole("option");
     expect(options.slice(0, 3).map((o) => o.getAttribute("aria-label"))).toEqual(["Wooden Sword", "Stone Sword", "Copper Sword"]);
+    // A sword doesn't stack, so two of them in one slot is refused.
     fireEvent.click(screen.getByRole("option", { name: "Diamond Sword" }));
     fireEvent.change(screen.getByRole("spinbutton", { name: "Quantity" }), { target: { value: "2" } });
+    expect(screen.getByRole("button", { name: "Add item" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("option", { name: "Arrow", exact: true }));
     fireEvent.click(screen.getByRole("button", { name: "Add item" }));
-    expect(onAdd).toHaveBeenCalledWith("diamond_sword", 2);
+    expect(onAdd).toHaveBeenCalledWith("arrow", 2);
   });
 
   it("searches every item by name and still takes an exact ID", async () => {

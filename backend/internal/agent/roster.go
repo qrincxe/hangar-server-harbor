@@ -595,6 +595,9 @@ func (a *Agent) handleRosterPlayer(w http.ResponseWriter, r *http.Request) {
 	out := a.playerSummary(t.uuid, t.name, t.online, t.data, stats)
 	v := a.serverVersion(id)
 	out["stats"] = stats
+	if spec, err := a.loadSpec(id); err == nil {
+		out["version"] = spec.Version
+	}
 	out["capabilities"] = map[string]bool{
 		"flight": a.hasEssentials(id), "health": v.atLeast(19, 4), "itemCount": v.atLeast(20, 5), "itemMove": v.atLeast(17, 0),
 	}

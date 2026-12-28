@@ -5,6 +5,7 @@ import { Plus, RefreshCw, Trash2, X } from "@/components/icons";
 import { PlayerHead } from "@/components/pixel-art";
 import { ItemIcon } from "@/components/players/item-icon";
 import { AddItemDialog } from "@/components/players/item-picker";
+import { maxStack } from "@/lib/item-textures";
 import { SlotTooltip } from "@/components/players/slot-tooltip";
 import type { PlayerAct } from "@/components/players/use-player";
 import { Button } from "@/components/ui/button";
@@ -120,6 +121,7 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
     <Slot key={slot} slot={slot} item={bySlot.get(slot)} selected={selected === slot} editable={editable} onPick={pick} />
   );
   const amount = Number(count);
+  const most = picked ? maxStack(picked.id) : 64;
 
   return (
     <section className="panel enter" aria-label={title}>
@@ -204,10 +206,10 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
                     setSelected(null);
                   }}
                 >
-                  <Input aria-label="New quantity" type="number" min={1} max={99} className="h-8 w-20" value={count} onChange={(e) => setCount(e.target.value)} disabled={!player.capabilities.itemCount} />
+                  <Input aria-label="New quantity" type="number" min={1} max={most} className="h-8 w-20" value={count} onChange={(e) => setCount(e.target.value)} disabled={!player.capabilities.itemCount} />
                   <Button
                     type="submit" size="sm" variant="outline"
-                    disabled={!player.capabilities.itemCount || act.isPending || !Number.isInteger(amount) || amount < 1 || amount > 99 || amount === picked.count}
+                    disabled={!player.capabilities.itemCount || act.isPending || !Number.isInteger(amount) || amount < 1 || amount > most || amount === picked.count}
                   >
                     Set quantity
                   </Button>
@@ -232,6 +234,7 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
       <AddItemDialog
         slot={adding}
         pending={act.isPending}
+        version={player.version ?? ""}
         onClose={() => setAdding(null)}
         onAdd={(item, n) => {
           if (adding) act.mutate({ action: "item-set", params: { slot: adding, item, count: n }, done: `Added ${itemLabel(item)}${n > 1 ? ` ×${n}` : ""}` });

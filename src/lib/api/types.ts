@@ -427,6 +427,8 @@ export interface PlayerDetail extends RosterPlayer {
   frozen: boolean;
   god: boolean;
   fly: boolean;
+  /** The server's Minecraft version, such as 1.21.4. Missing from a node that hasn't been updated. */
+  version?: string;
   /** What this server's Minecraft version and plugins allow. */
   capabilities: { flight: boolean; health: boolean; itemCount: boolean; itemMove: boolean };
 }

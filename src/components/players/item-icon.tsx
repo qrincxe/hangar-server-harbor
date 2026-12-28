@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-import { LIVE } from "@/lib/api/client";
+import { sourceUsable, textureAnswer, textureFailed, textureKey, textureLoaded, textureSources } from "@/lib/item-textures";
 import { cn } from "@/lib/utils";
 
 // Minecraft item pictures. Every item gets a small pixel drawing made in code (its shape from the
@@ -144,23 +144,45 @@ function drawing(id: string): string {
   return url;
 }
 
-/** One item's picture. Decorative: the item's name is given by the slot around it. */
+/**
+ * One item's picture: the game's own texture, with the drawn icon underneath until it arrives and
+ * whenever no source has it. Decorative: the item's name is given by the slot around it.
+ */
 export function ItemIcon({ id, enchanted = false, className }: { id: string; enchanted?: boolean; className?: string | undefined }) {
-  const key = id.replace(/^minecraft:/, "");
-  const [state, setState] = useState<"waiting" | "loaded" | "failed">("waiting");
-  const remote = LIVE && /^[a-z0-9_]+$/.test(key) && state !== "failed";
+  const key = textureKey(id);
+  const sources = useMemo(() => textureSources(key), [key]);
+  // Which address is being tried, remembered per item so a slot that changes item starts over.
+  const [tried, setTried] = useState({ key, at: 0, loaded: false });
+  const now = tried.key === key ? tried : { key, at: 0, loaded: false };
+  const known = textureAnswer(key);
+  let at = now.at;
+  while (known === undefined && at < sources.length && !sourceUsable(sources[at] ?? "")) at++;
+  const url = known !== undefined ? known : (sources[at] ?? null);
+  const shown = url !== null && (now.loaded || known === url);
+  const next = (failed: string) => {
+    textureFailed(key, failed, at + 1 >= sources.length);
+    setTried({ key, at: at + 1, loaded: false });
+  };
   return (
     <span className={cn("relative block size-8 shrink-0", enchanted && "[filter:drop-shadow(0_0_3px_#b06cff)]", className)}>
-      {state !== "loaded" ? <img src={drawing(key)} alt="" draggable={false} className="size-full [image-rendering:pixelated]" /> : null}
-      {remote ? (
+      {!shown ? <img src={drawing(key)} alt="" draggable={false} className="size-full [image-rendering:pixelated]" /> : null}
+      {url ? (
         <img
-          src={`https://mc.nerothe.com/img/1.21.8/minecraft_${key}.png`}
+          key={url}
+          src={url}
           alt=""
           loading="lazy"
           draggable={false}
-          onLoad={() => setState("loaded")}
-          onError={() => setState("failed")}
-          className={cn("absolute inset-0 size-full [image-rendering:pixelated]", state !== "loaded" && "opacity-0")}
+          data-texture={key}
+          onLoad={(e) => {
+            // Chests, shields and shulker boxes come as a model sheet rather than an icon: try the next source.
+            if (e.currentTarget.naturalWidth > 32) return next(url);
+            textureLoaded(key, url);
+            setTried({ key, at, loaded: true });
+          }}
+          onError={() => next(url)}
+          // An animated texture is a strip of frames: show the first.
+          className={cn("absolute inset-0 size-full object-cover object-top [image-rendering:pixelated]", !shown && "opacity-0")}
         />
       ) : null}
     </span>
