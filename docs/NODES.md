@@ -16,3 +16,22 @@ Requirements:
 Agent files: `/usr/local/bin/minepanel-agent`, `/etc/minepanel-agent/` (secret, certificate),
 `/var/lib/minepanel/` (server data). Logs: `journalctl -u minepanel-agent -f`.
 "Reconnect agent" in the node's menu issues a new command if the agent was reinstalled.
+
+## Updating a node
+
+Update the panel first: the node downloads its program from the panel, so an old panel can only
+hand out an old agent. Then, on the node VPS as root:
+
+```bash
+arch=$(uname -m); case $arch in x86_64) a=amd64 ;; aarch64) a=arm64 ;; *) echo "Unsupported CPU: $arch" >&2; exit 1 ;; esac
+systemctl stop minepanel-agent
+curl -fsSL "https://PANEL/downloads/minepanel-agent-linux-$a" -o /tmp/minepanel-agent
+install -m 0755 /tmp/minepanel-agent /usr/local/bin/minepanel-agent
+rm -f /tmp/minepanel-agent
+systemctl start minepanel-agent
+journalctl -u minepanel-agent -n 20 --no-pager
+```
+
+Replace `PANEL` with the same address the node was registered with. The node keeps its secret and
+certificate in `/etc/minepanel-agent/`, so it does not need to be registered again, and the
+Minecraft servers keep running while the agent restarts.
