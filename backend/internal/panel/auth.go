@@ -344,7 +344,10 @@ func (a *App) handleUsersList(w http.ResponseWriter, r *http.Request, _ *User) {
 func validRole(role string) bool { return role == "admin" || role == "operator" || role == "user" }
 
 func (a *App) handleUsersCreate(w http.ResponseWriter, r *http.Request, me *User) {
-	var body struct{ Username, Email, Password, Role string }
+	var body struct {
+		Username, Email, Password, Role string
+		Access                          []ServerAccess `json:"access"`
+	}
 	if !decode(w, r, &body) {
 		return
 	}
@@ -360,19 +363,52 @@ func (a *App) handleUsersCreate(w http.ResponseWriter, r *http.Request, me *User
 		fail(w, http.StatusBadRequest, "Unknown role")
 		return
 	}
+	access, err := newUserAccess(body.Role, body.Access)
+	if err != nil {
+		failErr(w, err)
+		return
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(body.Password), 12)
 	if err != nil {
 		failErr(w, err)
 		return
 	}
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		failErr(w, err)
+		return
+	}
+	defer tx.Rollback()
 	var id string
-	err = a.db.QueryRowContext(r.Context(), `INSERT INTO users (username, email, password_hash, role) VALUES ($1,$2,$3,$4)
+	err = tx.QueryRowContext(r.Context(), `INSERT INTO users (username, email, password_hash, role) VALUES ($1,$2,$3,$4)
 		ON CONFLICT DO NOTHING RETURNING id`, body.Username, strings.ToLower(body.Email), string(hash), body.Role).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		fail(w, http.StatusConflict, "That username or email is already in use")
 		return
 	}
 	if err != nil {
+		failErr(w, err)
+		return
+	}
+	for _, sa := range access {
+		raw, _ := json.Marshal(sa.Permissions)
+		result, err := tx.ExecContext(r.Context(), `INSERT INTO server_users (server_id, user_id, permissions)
+			SELECT id, $2, $3 FROM servers WHERE id = $1`, sa.ServerID, id, raw)
+		if err != nil {
+			failErr(w, err)
+			return
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			failErr(w, err)
+			return
+		}
+		if n != 1 {
+			fail(w, http.StatusBadRequest, "A selected server no longer exists. Refresh the server list and try again.")
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
 		failErr(w, err)
 		return
 	}

@@ -1,4 +1,4 @@
 # Current work
-- [x] Refine the console with a clean Minecraft terminal look while keeping its command and streaming behavior.
-- [x] Remove CurseForge from plugin browsing without touching installed plugins.
-- [x] Check console controls and plugin source choices on desktop and mobile.
+- [x] Add server and permission selection to user creation, shared with Access editing.
+- [x] Save new users and selected server access together in the Go panel and labelled preview.
+- [x] Test server restrictions, account creation, and desktop/mobile controls.

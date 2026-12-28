@@ -512,6 +512,17 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
     if (method === "GET") return users;
     if (method === "POST") {
       const u: User = { id: uid(), username: str("username"), email: str("email"), role: (str("role") || "user") as User["role"], createdAt: now(), access: [] };
+      if (u.role === "user" && Array.isArray(b["access"])) {
+        const selected = b["access"] as User["access"];
+        for (const entry of selected) {
+          if (!servers.some((s) => s.id === entry.serverId)) throw new ApiError(400, "A selected server no longer exists");
+          if (!entry.permissions.every((p) => ALL.includes(p))) throw new ApiError(400, "Unknown server permission");
+          if (!entry.permissions.length) continue;
+          const existing = u.access.find((a) => a.serverId === entry.serverId);
+          if (existing) existing.permissions = [...new Set([...existing.permissions, ...entry.permissions])];
+          else u.access.push({ serverId: entry.serverId, permissions: [...new Set(entry.permissions)] });
+        }
+      }
       users.push(u);
       log("user.create", u.username);
       return u;

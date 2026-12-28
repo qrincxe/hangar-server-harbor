@@ -7,14 +7,14 @@ import { toast } from "sonner";
 
 import { ErrorBlock, LoadingBlock, PageHeader } from "@/components/common";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { UserServerAccess } from "@/components/user-server-access";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useServers, useStatus } from "@/hooks/use-panel";
+import { useStatus } from "@/hooks/use-panel";
 import { api, errorMessage } from "@/lib/api/client";
-import { PERMISSIONS, type Permission, type Role, type ServerAccess, type User } from "@/lib/api/types";
+import { type CreateUserInput, type Role, type ServerAccess, type User } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/users")({
@@ -41,10 +41,10 @@ function UsersPage() {
   const qc = useQueryClient();
   const me = useStatus().data?.user;
   const users = useQuery({ queryKey: ["users"], queryFn: () => api.get<User[]>("/users") });
-  const servers = useServers();
   const refresh = () => qc.invalidateQueries({ queryKey: ["users"] });
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ username: "", email: "", password: "", role: "user" as Role });
+  const [createAccess, setCreateAccess] = useState<ServerAccess[]>([]);
   const [editing, setEditing] = useState<User | null>(null);
   const [role, setRole] = useState<Role>("user");
   const [access, setAccess] = useState<ServerAccess[]>([]);
@@ -67,13 +67,6 @@ function UsersPage() {
     setAccess(u.access);
     setNewPassword("");
   };
-  const toggle = (serverId: string, permission: Permission, on: boolean) =>
-    setAccess((prev) => {
-      const current = prev.find((a) => a.serverId === serverId)?.permissions ?? [];
-      const next = on ? [...new Set([...current, permission])] : current.filter((p) => p !== permission);
-      const rest = prev.filter((a) => a.serverId !== serverId);
-      return next.length > 0 ? [...rest, { serverId, permissions: next }] : rest;
-    });
 
   return (
     <div>
@@ -81,7 +74,11 @@ function UsersPage() {
         title="Users"
         description="Public sign-up is off. Only people you add here can sign in."
         actions={
-          <Button onClick={() => setCreating(true)}>
+          <Button onClick={() => {
+            setForm({ username: "", email: "", password: "", role: "user" });
+            setCreateAccess([]);
+            setCreating(true);
+          }}>
             <Plus /> Add user
           </Button>
         }
@@ -129,7 +126,7 @@ function UsersPage() {
       )}
 
       <Dialog open={creating} onOpenChange={setCreating}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Add user</DialogTitle>
             <DialogDescription>Share the password with them privately. They can change it after signing in.</DialogDescription>
@@ -138,7 +135,8 @@ function UsersPage() {
             className="space-y-4"
             onSubmit={(e) => {
               e.preventDefault();
-              run.mutate({ fn: () => api.post("/users", form), done: "User added" });
+              const input: CreateUserInput = { ...form, access: form.role === "user" ? createAccess : [] };
+              run.mutate({ fn: () => api.post("/users", input), done: "User added" });
             }}
           >
             <div className="space-y-1.5">
@@ -156,7 +154,7 @@ function UsersPage() {
             <div className="space-y-1.5">
               <Label>Role</Label>
               <Select value={form.role} onValueChange={(v) => setForm({ ...form, role: v as Role })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Role"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {Object.entries(ROLES).map(([k, v]) => (
                     <SelectItem key={k} value={k}>{v}</SelectItem>
@@ -164,6 +162,13 @@ function UsersPage() {
                 </SelectContent>
               </Select>
             </div>
+            {form.role === "user" ? (
+              <UserServerAccess access={createAccess} onChange={setCreateAccess} disabled={run.isPending} />
+            ) : (
+              <p className="rounded-xl border bg-surface px-4 py-3 text-sm text-muted-foreground">
+                {form.role === "admin" ? "Administrators have full access to every server, node and user." : "Operators can create and manage every server, but not nodes or users."} Choose Server user to limit access to selected servers.
+              </p>
+            )}
             <DialogFooter>
               <Button type="submit" disabled={run.isPending}>
                 {run.isPending ? <Loader2 className="animate-spin" /> : null} Add user
@@ -198,25 +203,7 @@ function UsersPage() {
               </div>
             </div>
             {role === "user" ? (
-              <div className="space-y-3">
-                {(servers.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">There are no servers to share yet.</p> : null}
-                {(servers.data ?? []).map((s) => {
-                  const granted = access.find((a) => a.serverId === s.id)?.permissions ?? [];
-                  return (
-                    <fieldset key={s.id} className="rounded-lg border bg-surface p-4">
-                      <legend className="px-1 text-sm font-medium">{s.name}</legend>
-                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                        {PERMISSIONS.map((p) => (
-                          <label key={p} className="flex cursor-pointer items-center gap-2 text-sm capitalize">
-                            <Checkbox checked={granted.includes(p)} onCheckedChange={(v) => toggle(s.id, p, v === true)} />
-                            {p === "power" ? "Start / stop" : p}
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                  );
-                })}
-              </div>
+              <UserServerAccess access={access} onChange={setAccess} disabled={run.isPending} />
             ) : (
               <p className="rounded-lg border bg-surface px-4 py-3 text-sm text-muted-foreground">
                 {role === "admin" ? "Administrators can do everything, including managing nodes and users." : "Operators can create and manage every server, but not nodes or users."}

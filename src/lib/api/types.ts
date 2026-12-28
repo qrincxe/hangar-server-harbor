@@ -30,6 +30,14 @@ export interface User {
   access: ServerAccess[];
 }
 
+export interface CreateUserInput {
+  username: string;
+  email: string;
+  password: string;
+  role: Role;
+  access: ServerAccess[];
+}
+
 export interface Status {
   app: "minepanel";
   version: string;
