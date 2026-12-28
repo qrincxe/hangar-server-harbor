@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -19,13 +20,21 @@ import (
 )
 
 // Only these hosts may be downloaded from, which rules out SSRF through a crafted install.
-var downloadHosts = map[string]bool{"cdn.modrinth.com": true, "hangar.papermc.io": true, "hangarcdn.papermc.io": true}
+var downloadHosts = map[string]bool{"cdn.modrinth.com": true, "hangar.papermc.io": true, "hangarcdn.papermc.io": true, "edge.forgecdn.net": true, "mediafilez.forgecdn.net": true}
 
 var downloadClient = &http.Client{
 	Timeout: 10 * time.Minute,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) > 5 || req.URL.Scheme != "https" || !downloadHosts[req.URL.Hostname()] {
+		if len(via) > 5 || req.URL.Scheme != "https" || req.URL.User != nil || req.URL.Port() != "" || !downloadHosts[req.URL.Hostname()] {
 			return errors.New("redirect to a host that is not allowed")
+		}
+		if len(via) > 0 && via[0].Header.Get("x-api-key") != "" {
+			if !curseforgeDownloadHost(req.URL.Hostname()) {
+				return errors.New("CurseForge redirect left its CDN")
+			}
+			req.Header.Set("x-api-key", via[0].Header.Get("x-api-key"))
+		} else {
+			req.Header.Del("x-api-key")
 		}
 		return nil
 	},
@@ -41,10 +50,12 @@ type addonMeta struct {
 }
 
 type addonFile struct {
-	URL      string `json:"url"`
-	FileName string `json:"fileName"`
-	SHA512   string `json:"sha512"`
-	SHA256   string `json:"sha256"`
+	URL         string `json:"url"`
+	FileName    string `json:"fileName"`
+	SHA512      string `json:"sha512"`
+	SHA256      string `json:"sha256"`
+	SHA1        string `json:"sha1"`
+	DownloadKey string `json:"downloadKey,omitempty"`
 	addonMeta
 }
 
@@ -156,15 +167,22 @@ func (a *Agent) handleAddonsInstall(w http.ResponseWriter, r *http.Request) {
 
 func (a *Agent) downloadAddon(dir string, f addonFile) error {
 	u, err := url.Parse(f.URL)
-	if err != nil || u.Scheme != "https" || !downloadHosts[u.Hostname()] {
-		return bad("downloads are only allowed from Modrinth and Hangar")
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || !downloadHosts[u.Hostname()] {
+		return bad("downloads are only allowed from Modrinth, Hangar and CurseForge")
 	}
 	if !jarName.MatchString(f.FileName) {
 		return bad("unexpected file name: " + f.FileName)
 	}
-	res, err := downloadClient.Get(u.String())
+	req, _ := http.NewRequest("GET", u.String(), nil)
+	if f.Source == "curseforge" {
+		if !curseforgeDownloadHost(u.Hostname()) || u.RawQuery != "" || f.DownloadKey == "" {
+			return bad("CurseForge download needs an approved CDN URL and the panel API key")
+		}
+		req.Header.Set("x-api-key", f.DownloadKey)
+	}
+	res, err := downloadClient.Do(req)
 	if err != nil {
-		return bad("download failed: " + err.Error())
+		return bad("download failed; check the node connection and plugin source")
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -182,6 +200,8 @@ func (a *Agent) downloadAddon(dir string, f addonFile) error {
 		h, want = sha512.New(), f.SHA512
 	case f.SHA256 != "":
 		h, want = sha256.New(), f.SHA256
+	case f.SHA1 != "":
+		h, want = sha1.New(), f.SHA1
 	}
 	var dst io.Writer = tmp
 	if h != nil {
@@ -232,4 +252,8 @@ func (a *Agent) handleAddonsRemove(w http.ResponseWriter, r *http.Request) {
 	delete(meta, kind+"/"+file)
 	a.saveAddonMeta(id, meta)
 	ok(w)
+}
+
+func curseforgeDownloadHost(host string) bool {
+	return host == "edge.forgecdn.net" || host == "mediafilez.forgecdn.net"
 }

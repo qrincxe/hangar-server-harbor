@@ -93,6 +93,14 @@ function SettingsPage() {
               <span className="flex items-center gap-1.5 text-muted-foreground"><CircleAlert className="size-4 text-warning" /> Not set (HANGAR_API_TOKEN in .env)</span>
             )}
           </li>
+          <li className="flex items-center justify-between gap-4">
+            <span className="text-muted-foreground">CurseForge key</span>
+            {status?.curseforgeConfigured ? (
+              <span className="flex items-center gap-1.5"><CheckCircle2 className="size-4 text-success" /> Configured on the VPS</span>
+            ) : (
+              <span className="flex items-center gap-1.5 text-muted-foreground"><CircleAlert className="size-4 text-warning" /> Not set (CURSEFORGE_API_KEY in .env)</span>
+            )}
+          </li>
         </ul>
       </Section>
     </div>

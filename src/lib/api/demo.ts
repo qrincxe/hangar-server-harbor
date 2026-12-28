@@ -464,7 +464,7 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
   const key = `${method} ${path}`;
 
   if (key === "GET /status") {
-    const status: Status = { app: "minepanel", version: "0.1.0-demo", setupRequired: false, user: admin, hangarConfigured: false };
+    const status: Status = { app: "minepanel", version: "0.1.0-demo", setupRequired: false, user: admin, hangarConfigured: false, curseforgeConfigured: false };
     return status;
   }
   if (method === "POST" && (path === "/auth/login" || path === "/setup")) return { user: admin };
@@ -742,15 +742,18 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
       }
     }
     if (sub === "marketplace/search") {
+      if (query.get("source") === "curseforge")
+        throw new ApiError(503, "CurseForge uses the private API key on your VPS and isn’t available in this demo preview");
       if (query.get("source") === "hangar")
         throw new ApiError(503, "Hangar search runs through your installed panel and isn't available in this demo preview");
       return modrinthSearch(s, query.get("kind") ?? "plugin", query.get("q") ?? "", Math.max(0, Number.parseInt(query.get("offset") ?? "0", 10) || 0));
     }
     if (sub === "marketplace/versions") {
+      if (query.get("source") !== "modrinth") throw new ApiError(503, "This directory uses your installed panel and isn’t available in the demo preview");
       return modrinthVersions(s, query.get("projectId") ?? "", query.get("compatible") === "1");
     }
     if (sub === "marketplace/icon") {
-      if (query.get("source") !== "modrinth") throw new ApiError(503, "Hangar icons are available on your installed panel, not in this demo preview");
+      if (query.get("source") !== "modrinth") throw new ApiError(503, "This directory’s icons are available on your installed panel, not in this demo preview");
       const id = query.get("projectId") ?? "";
       const res = await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(id)}`);
       if (!res.ok) throw new ApiError(502, "The plugin icon is unavailable");
@@ -785,6 +788,7 @@ export async function demoRequest(method: string, fullPath: string, body: unknow
         return { ok: true };
       }
       if (method === "POST") {
+        if (str("source") !== "modrinth") throw new ApiError(503, "This directory installs through your VPS and isn’t available in this demo preview");
         const listed = await modrinthVersions(s, str("projectId"));
         const versions = listed.some((x) => x.id === str("versionId")) ? listed : await modrinthVersions(s, str("projectId"), true);
         const v = need(versions.find((x) => x.id === str("versionId")));

@@ -184,12 +184,15 @@ func (a *App) agentCall(ctx context.Context, n *nodeRow, method, path string, bo
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, err := (&http.Client{Transport: transportFor(n)}).Do(req)
+	// Fixed agent addresses must never redirect credentials or private download payloads.
+	res, err := (&http.Client{Transport: transportFor(n), CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}).Do(req)
 	if err != nil {
 		return errf(http.StatusBadGateway, "Node "+n.Name+" is not reachable right now")
 	}
 	defer res.Body.Close()
-	if res.StatusCode >= 400 {
+	if res.StatusCode >= 300 {
 		var m struct {
 			Error string `json:"error"`
 		}

@@ -162,10 +162,10 @@ type MarketVersion struct {
 	Compatible   bool      `json:"compatible"`
 	ExternalURL  *string   `json:"externalUrl"`
 
-	downloadURL    string
-	sha512, sha256 string
-	projectID      string
-	requires       []dependency
+	downloadURL          string
+	sha512, sha256, sha1 string
+	projectID            string
+	requires             []dependency
 }
 
 type dependency struct {
@@ -442,6 +442,8 @@ func (a *App) handleMarketSearch(w http.ResponseWriter, r *http.Request, u *User
 	switch q.Get("source") {
 	case "modrinth":
 		out, err = a.modrinthSearch(r.Context(), s, q.Get("kind"), q.Get("q"), offset)
+	case "curseforge":
+		out, err = a.curseforgeSearch(r.Context(), s, q.Get("q"), offset)
 	case "hangar":
 		if s.Software != "paper" && s.Software != "purpur" {
 			fail(w, http.StatusBadRequest, "Hangar lists plugins for Paper servers. Use Modrinth for this server.")
@@ -461,6 +463,8 @@ func (a *App) handleMarketSearch(w http.ResponseWriter, r *http.Request, u *User
 
 func (a *App) versionsOf(ctx context.Context, s *serverRow, source, projectID string, onlyCompatible bool) ([]*MarketVersion, error) {
 	switch source {
+	case "curseforge":
+		return a.curseforgeVersions(ctx, s, projectID, onlyCompatible)
 	case "modrinth":
 		return a.modrinthVersions(ctx, s, projectID, onlyCompatible)
 	case "hangar":
@@ -507,6 +511,16 @@ func (a *App) projectIcon(ctx context.Context, source, projectID string) (*strin
 	}
 	var endpoint string
 	switch source {
+	case "curseforge":
+		p, err := a.curseforgeProject(ctx, projectID)
+		if err != nil {
+			return nil, err
+		}
+		u, err := url.Parse(p.Logo.URL)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+			return nil, nil
+		}
+		return strPtr(p.Logo.URL), nil
 	case "modrinth":
 		endpoint = modrinthAPI + "/project/" + url.PathEscape(projectID)
 	case "hangar":
@@ -567,6 +581,8 @@ func (a *App) handleAddonInstall(w http.ResponseWriter, r *http.Request, u *User
 	var err error
 	if in.Source == "modrinth" {
 		main, err = a.modrinthVersion(ctx, s, in.VersionID)
+	} else if in.Source == "curseforge" {
+		main, err = a.curseforgeFile(ctx, s, in.ProjectID, in.VersionID)
 	} else {
 		var all []*MarketVersion
 		all, err = a.versionsOf(ctx, s, in.Source, in.ProjectID, false)
@@ -611,6 +627,8 @@ func (a *App) handleAddonInstall(w http.ResponseWriter, r *http.Request, u *User
 		FileName    string `json:"fileName"`
 		SHA512      string `json:"sha512"`
 		SHA256      string `json:"sha256"`
+		SHA1        string `json:"sha1"`
+		DownloadKey string `json:"downloadKey,omitempty"`
 		Source      string `json:"source"`
 		ProjectID   string `json:"projectId"`
 		Title       string `json:"title"`
@@ -618,7 +636,11 @@ func (a *App) handleAddonInstall(w http.ResponseWriter, r *http.Request, u *User
 		VersionName string `json:"versionName"`
 	}
 	toFile := func(v *MarketVersion, title string) file {
-		return file{v.downloadURL, v.FileName, v.sha512, v.sha256, in.Source, v.projectID, title, v.ID, v.Name}
+		f := file{URL: v.downloadURL, FileName: v.FileName, SHA512: v.sha512, SHA256: v.sha256, SHA1: v.sha1, Source: in.Source, ProjectID: v.projectID, Title: title, VersionID: v.ID, VersionName: v.Name}
+		if in.Source == "curseforge" {
+			f.DownloadKey = a.cfg.CurseForgeKey
+		}
+		return f
 	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" || len(title) > 120 {
@@ -684,7 +706,7 @@ func (a *App) handleAddonUpdates(w http.ResponseWriter, r *http.Request, u *User
 	}
 	out := []map[string]any{}
 	for _, it := range installed {
-		if it.ProjectID == nil || it.VersionID == nil || (it.Source != "modrinth" && it.Source != "hangar") {
+		if it.ProjectID == nil || it.VersionID == nil || (it.Source != "modrinth" && it.Source != "hangar" && it.Source != "curseforge") {
 			continue
 		}
 		list, err := a.versionsOf(r.Context(), s, it.Source, *it.ProjectID, true)

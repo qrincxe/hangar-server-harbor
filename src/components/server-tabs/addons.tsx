@@ -16,7 +16,7 @@ import { api, errorMessage } from "@/lib/api/client";
 import type { AddonKind, AddonUpdate, InstalledAddon, MarketProject, MarketSource, MarketVersion, Server } from "@/lib/api/types";
 import { formatBytes, timeAgo } from "@/lib/format";
 
-const sourceLabel = (source: MarketSource) => source === "hangar" ? "Hangar" : "Modrinth";
+const sourceLabel = (source: MarketSource) => source === "curseforge" ? "CurseForge" : source === "hangar" ? "Hangar" : "Modrinth";
 const compact = new Intl.NumberFormat("en", { notation: "compact" });
 
 export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind }) {
@@ -143,6 +143,7 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
               <SelectContent>
                 <SelectItem value="modrinth">Modrinth</SelectItem>
                 <SelectItem value="hangar">Paper Hangar</SelectItem>
+                <SelectItem value="curseforge">CurseForge</SelectItem>
               </SelectContent>
             </Select>
           ) : null}
@@ -267,7 +268,7 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
               ) : null}
               {selected.externalUrl ? (
                 <p className="rounded-lg border bg-surface px-3 py-2 text-xs text-muted-foreground">
-                  The author hosts this file on another site, so MinePanel can't install it automatically.{" "}
+                  The author requires an external download or does not allow third-party downloads, so MinePanel can't install this file automatically.{" "}
                   <a href={selected.externalUrl} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-4">Open download page</a>
                 </p>
               ) : null}

@@ -36,6 +36,7 @@ export interface Status {
   setupRequired: boolean;
   user: User | null;
   hangarConfigured: boolean;
+  curseforgeConfigured?: boolean;
 }
 
 export interface NodeInfo {
@@ -193,7 +194,7 @@ export interface PlayerLists {
   known: { name: string; uuid: string }[];
 }
 
-export type MarketSource = "modrinth" | "hangar";
+export type MarketSource = "modrinth" | "hangar" | "curseforge";
 export type AddonKind = "plugin" | "mod";
 
 export interface MarketProject {

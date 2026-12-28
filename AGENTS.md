@@ -60,3 +60,5 @@ use the editor.
 - Plugin releases are ordered by `preferOwnBuild` (Go `market.go`, TS `types.ts`), and a BlueMap map's `world` is compared through `mapWorldOf`, never as a raw string. Why: BlueMap's Spigot file also loads on Paper but writes the main world as `<world>/dimensions/minecraft/overworld`; installing it and misreading that form gave one world two maps, with players on only one.
 
 - Load Monaco only through the lazy file-editor component behind ClientOnly, bundling its workers locally and configuring the loader with the imported editor. Why: file contents must never be sent to a CDN and standalone VPS panels must not depend on a remote editor loader.
+
+- CurseForge uses the panel’s private VPS key for API requests and transient authenticated node download requests, never browser responses or persisted add-on metadata; only official forgecdn hosts may receive the header, including redirects. Why: current CurseForge CDN downloads require authentication without exposing the key.

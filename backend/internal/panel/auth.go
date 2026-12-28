@@ -167,7 +167,8 @@ func (a *App) handleStatus(w http.ResponseWriter, r *http.Request) {
 	u, _ := a.currentUser(r)
 	reply(w, http.StatusOK, map[string]any{
 		"app": "minepanel", "version": Version, "setupRequired": needs, "user": u,
-		"hangarConfigured": a.cfg.HangarToken != "",
+		"hangarConfigured":     a.cfg.HangarToken != "",
+		"curseforgeConfigured": a.cfg.CurseForgeKey != "",
 	})
 }
 

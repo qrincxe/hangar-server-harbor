@@ -30,6 +30,7 @@ services:
       DATABASE_URL: postgres://minepanel:${POSTGRES_PASSWORD}@db:5432/minepanel?sslmode=disable
       SETUP_TOKEN: ${SETUP_TOKEN:?Set SETUP_TOKEN in .env}
       HANGAR_API_TOKEN: ${HANGAR_API_TOKEN:-}
+      CURSEFORGE_API_KEY: ${CURSEFORGE_API_KEY:-}
       PUBLIC_HOST: ${PUBLIC_HOST:-}
       PANEL_URL: ${PANEL_URL:-}
       DATA_DIR: /var/lib/minepanel

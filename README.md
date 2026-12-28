@@ -39,6 +39,13 @@ docker compose up -d --build
 
 Settings live in `.env` (see `.env.example`). Set `SITE_ADDRESS` to a domain pointing at the
 VPS to get automatic HTTPS. Put a Paper Hangar key in `HANGAR_API_TOKEN`; Modrinth needs none.
+For CurseForge Bukkit plugins, add `CURSEFORGE_API_KEY` in the VPS’s private `.env`
+and apply the panel update. Single-quote the value if it contains dollar signs, so Compose
+does not expand it. The key never goes to the browser or plugin metadata; the panel sends it
+only to CurseForge and transiently to authenticated node agents for CDN downloads.
+Update separate nodes too: they need the CurseForge CDN download support.
+Authors can disable third-party downloads; those releases show an external download link
+instead of an automatic Install button. The Lovable demo intentionally does not use this key.
 
 ## Layout
 

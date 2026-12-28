@@ -24,14 +24,15 @@ import (
 const Version = "0.1.0"
 
 type Config struct {
-	DatabaseURL string
-	Listen      string
-	DataDir     string
-	AssetsDir   string
-	SetupToken  string
-	HangarToken string
-	PublicHost  string // address players use; defaults to the host the panel is opened on
-	PanelURL    string // public URL of the panel, used in node install commands
+	DatabaseURL   string
+	Listen        string
+	DataDir       string
+	AssetsDir     string
+	SetupToken    string
+	HangarToken   string
+	CurseForgeKey string
+	PublicHost    string // address players use; defaults to the host the panel is opened on
+	PanelURL      string // public URL of the panel, used in node install commands
 }
 
 func ConfigFromEnv() Config {
@@ -42,14 +43,15 @@ func ConfigFromEnv() Config {
 		return def
 	}
 	return Config{
-		DatabaseURL: get("DATABASE_URL", ""),
-		Listen:      get("LISTEN", ":8080"),
-		DataDir:     get("DATA_DIR", "/var/lib/minepanel"),
-		AssetsDir:   get("ASSETS_DIR", "/opt/minepanel/assets"),
-		SetupToken:  get("SETUP_TOKEN", ""),
-		HangarToken: get("HANGAR_API_TOKEN", ""),
-		PublicHost:  get("PUBLIC_HOST", ""),
-		PanelURL:    strings.TrimRight(get("PANEL_URL", ""), "/"),
+		DatabaseURL:   get("DATABASE_URL", ""),
+		Listen:        get("LISTEN", ":8080"),
+		DataDir:       get("DATA_DIR", "/var/lib/minepanel"),
+		AssetsDir:     get("ASSETS_DIR", "/opt/minepanel/assets"),
+		SetupToken:    get("SETUP_TOKEN", ""),
+		HangarToken:   get("HANGAR_API_TOKEN", ""),
+		CurseForgeKey: get("CURSEFORGE_API_KEY", ""),
+		PublicHost:    get("PUBLIC_HOST", ""),
+		PanelURL:      strings.TrimRight(get("PANEL_URL", ""), "/"),
 	}
 }
 
