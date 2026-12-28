@@ -18,6 +18,16 @@ function mount() {
 }
 
 describe("Plugin Load more", () => {
+  it("offers only Modrinth and Hangar for browsing", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(api.get).mockResolvedValue([]);
+    mount();
+    fireEvent.click(screen.getByRole("combobox", { name: "Source" }));
+    expect(await screen.findByRole("option", { name: "Modrinth" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Paper Hangar" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "CurseForge" })).toBeNull();
+  });
+
   it("appends the next page, keeps existing results, and ends after a short page", async () => {
     vi.mocked(api.get).mockImplementation(async (path) => path.includes("marketplace/search")
       ? path.includes("offset=24") ? [project(25)] : Array.from({ length: 24 }, (_, i) => project(i + 1)) : []);

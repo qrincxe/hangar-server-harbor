@@ -143,7 +143,6 @@ export function AddonsTab({ server, kind }: { server: Server; kind: AddonKind })
               <SelectContent>
                 <SelectItem value="modrinth">Modrinth</SelectItem>
                 <SelectItem value="hangar">Paper Hangar</SelectItem>
-                <SelectItem value="curseforge">CurseForge</SelectItem>
               </SelectContent>
             </Select>
           ) : null}

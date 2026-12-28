@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, Eraser, SendHorizontal } from "@/components/icons";
+import { ArrowDownToLine, Eraser, SendHorizontal, Terminal } from "@/components/icons";
+import { BlockIcon } from "@/components/pixel-art";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,12 +68,22 @@ export function ConsoleTab({ server }: { server: Server }) {
   const writable = can(server, "console") && state === "open" && server.status === "running";
 
   return (
-    <div className="panel overflow-hidden">
-      <div className="flex items-center justify-between gap-3 border-b px-4 py-2.5">
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span className={cn("size-2 rounded-full", state === "open" ? "bg-success" : state === "connecting" ? "animate-pulse bg-warning" : "bg-destructive")} />
+    <div className="panel console-shell overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-4 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border bg-surface"><BlockIcon software="vanilla" className="size-6" /></span>
+          <div className="min-w-0">
+            <h2 className="font-pixel text-xl leading-none">Server console</h2>
+            <p className="mt-1.5 truncate text-xs text-muted-foreground">{server.name} · {server.software} {server.version}</p>
+          </div>
+        </div>
+        <span role="status" className={cn("flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs", state === "open" ? "border-success/20 bg-success/10 text-success" : state === "connecting" ? "border-warning/20 bg-warning/10 text-warning" : "border-destructive/20 bg-destructive/10 text-destructive")}>
+          <span className={cn("size-1.5", state === "open" ? "bg-success" : state === "connecting" ? "bg-warning" : "bg-destructive")} />
           {STATE_LABEL[state]}
         </span>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-surface px-3 py-2 sm:px-5">
+        <span className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground"><Terminal className="size-3.5" /> OUTPUT <span className="text-muted-foreground/50">/</span> {lines.length} lines</span>
         <div className="flex items-center gap-1">
           <Button tip={follow ? "Stop following new lines" : "Follow new lines as they arrive"} variant={follow ? "secondary" : "ghost"} size="sm" onClick={() => setFollow((f) => !f)} aria-pressed={follow}>
             <ArrowDownToLine /> Auto-scroll
@@ -86,23 +97,25 @@ export function ConsoleTab({ server }: { server: Server }) {
         ref={box}
         role="log"
         aria-label="Server console"
-        className="h-[52vh] min-h-72 overflow-y-auto bg-background/55 px-4 py-3 font-mono text-[12.5px] leading-relaxed"
+        tabIndex={0}
+        className="console-output h-[52vh] min-h-72 overflow-y-auto py-4 font-mono text-[12px] leading-6 outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring sm:text-[13px]"
       >
-        {lines.length === 0 ? <p className="text-muted-foreground">Waiting for output…</p> : null}
+        {lines.length === 0 ? <div className="flex min-h-60 flex-col items-center justify-center gap-3 px-5 text-center text-muted-foreground"><Terminal className="size-7 text-primary/70" /><p>Waiting for output…</p><p className="max-w-64 font-sans text-xs">Server messages will appear here as they arrive.</p></div> : null}
         {lines.map((line, i) => (
-          <div key={i} className={cn("break-words whitespace-pre-wrap", tone(line))}>
-            {line}
+          <div key={i} className="console-line grid grid-cols-[2.75rem_minmax(0,1fr)] gap-3 px-3 sm:px-5">
+            <span aria-hidden="true" className="select-none border-r pr-3 text-right text-[11px] text-muted-foreground/40">{i + 1}</span>
+            <span className={cn("min-w-0 break-words whitespace-pre-wrap", tone(line))}>{line}</span>
           </div>
         ))}
       </div>
       <form
-        className="flex items-center gap-2 border-t p-3"
+        className="flex items-center gap-2 border-t bg-surface p-3 sm:px-5"
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
       >
-        <span className="pl-1 font-mono text-sm text-primary">&gt;</span>
+        <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 font-mono text-sm text-primary">&gt;_</span>
         <Input
           aria-label="Console command"
           className="border-0 bg-transparent font-mono shadow-none focus-visible:ring-0"
@@ -116,6 +129,10 @@ export function ConsoleTab({ server }: { server: Server }) {
           <SendHorizontal /> Send
         </Button>
       </form>
+      <div className="flex flex-wrap justify-between gap-2 border-t px-4 py-2.5 text-[11px] text-muted-foreground sm:px-5">
+        <span><kbd className="font-mono text-foreground/70">↑ ↓</kbd> Command history <span className="mx-1.5 text-muted-foreground/40">·</span> <kbd className="font-mono text-foreground/70">Enter</kbd> to send</span>
+        <span>{follow ? "Following output" : "Auto-scroll paused"}</span>
+      </div>
     </div>
   );
 }
