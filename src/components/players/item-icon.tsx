@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 
-import { sourceUsable, textureAnswer, textureFailed, textureKey, textureLoaded, textureSources } from "@/lib/item-textures";
+import { isModelSheet, sourceUsable, textureAnswer, textureFailed, textureKey, textureLoaded, textureSources } from "@/lib/item-textures";
 import { cn } from "@/lib/utils";
 
 // Minecraft item pictures. Every item gets a small pixel drawing made in code (its shape from the
@@ -176,7 +176,7 @@ export function ItemIcon({ id, enchanted = false, className }: { id: string; enc
           data-texture={key}
           onLoad={(e) => {
             // Chests, shields and shulker boxes come as a model sheet rather than an icon: try the next source.
-            if (e.currentTarget.naturalWidth > 32) return next(url);
+            if (isModelSheet(url, e.currentTarget.naturalWidth)) return next(url);
             textureLoaded(key, url);
             setTried({ key, at, loaded: true });
           }}

@@ -1,17 +1,28 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { itemInVersion, maxStack, resetTextureCache, sourceUsable, textureAnswer, textureFailed, textureLoaded, textureSources } from "@/lib/item-textures";
+import { isModelSheet, itemInVersion, maxStack, resetTextureCache, sourceUsable, textureAnswer, textureFailed, textureLoaded, textureSources } from "@/lib/item-textures";
 
 describe("Minecraft item textures and metadata", () => {
   beforeEach(resetTextureCache);
 
   it("maps an item ID to its texture, with or without the minecraft: prefix", () => {
-    expect(textureSources("minecraft:diamond_sword")[0]).toBe("https://project-crafting.github.io/minecraft-auto-updated-textures-api/items/diamond_sword.png");
+    expect(textureSources("minecraft:diamond_sword")[0]).toBe("https://pub-d0a1a3c79c7f4b9da7b448cb1c6c4196.r2.dev/assets/diamond_sword.png");
     expect(textureSources("diamond_sword")).toEqual(textureSources("minecraft:diamond_sword"));
   });
 
   it("tries the present name of an item an older server reports under its old one", () => {
-    expect(textureSources("grass")[1]).toMatch(/\/items\/short_grass\.png$/);
+    expect(textureSources("grass")[1]).toBe("https://pub-d0a1a3c79c7f4b9da7b448cb1c6c4196.r2.dev/assets/short_grass.png");
+  });
+
+  it("maps variant-only items in the R2 pack to a real icon filename", () => {
+    expect(textureSources("potion")[0]).toBe("https://pub-d0a1a3c79c7f4b9da7b448cb1c6c4196.r2.dev/assets/potion__water_bottle__8281f226.png");
+    expect(textureSources("enchanted_book")[0]).toBe("https://pub-d0a1a3c79c7f4b9da7b448cb1c6c4196.r2.dev/assets/enchanted_book__enchanted_book_aqua_affinity__ae0c3ddb.png");
+  });
+
+  it("accepts 128px icons from R2 while rejecting wide model sheets from the flat-texture fallback", () => {
+    const sources = textureSources("chest");
+    expect(isModelSheet(sources[0] ?? "", 128)).toBe(false);
+    expect(isModelSheet(sources[1] ?? "", 64)).toBe(true);
   });
 
   it("asks nothing for text that isn't an item ID", () => {
