@@ -88,38 +88,60 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
+function hex(n: number): string {
+  return Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, "0");
+}
+
+/** A muted colour for items no rule names, steady for the same item. */
+function fallbackColour(id: string): string {
+  const h = hash(id);
+  const hue = (h % 360) / 60;
+  const light = (44 + (h % 14)) / 100;
+  const chroma = (1 - Math.abs(2 * light - 1)) * 0.28;
+  const x = chroma * (1 - Math.abs((hue % 2) - 1));
+  const [r, g, b] = [[chroma, x, 0], [x, chroma, 0], [0, chroma, x], [0, x, chroma], [x, 0, chroma], [chroma, 0, x]][Math.floor(hue) % 6] ?? [0, 0, 0];
+  const m = light - chroma / 2;
+  return `#${hex(((r ?? 0) + m) * 255)}${hex(((g ?? 0) + m) * 255)}${hex(((b ?? 0) + m) * 255)}`;
+}
+
 function colourOf(id: string): string {
   const material = MATERIAL[id.slice(0, id.indexOf("_"))];
   if (material && shapeOf(id) !== "block") return material;
   for (const [dye, colour] of Object.entries(DYES)) if (id.startsWith(`${dye}_`)) return colour;
   for (const [word, colour] of WORDS) if (id.includes(word)) return colour;
-  const h = hash(id);
-  return `hsl(${h % 360} 28% ${44 + (h % 14)}%)`;
+  return fallbackColour(id);
 }
 
-const shade = (colour: string, towards: string, amount: number) => `color-mix(in oklab, ${colour} ${100 - amount}%, ${towards} ${amount}%)`;
+/** Mixes a #rrggbb colour towards black or white by a share from 0 to 1. */
+function shade(colour: string, towards: 0 | 255, amount: number): string {
+  const part = (i: number) => parseInt(colour.slice(i, i + 2), 16) * (1 - amount) + towards * amount;
+  return `#${hex(part(1))}${hex(part(3))}${hex(part(5))}`;
+}
 
-function PixelItem({ id }: { id: string }) {
-  const rows = SHAPES[shapeOf(id)];
+// Each drawing is built once as a tiny picture, so a grid of hundreds of items is one element each.
+const drawings = new Map<string, string>();
+function drawing(id: string): string {
+  const known = drawings.get(id);
+  if (known) return known;
   const main = colourOf(id);
   const fills: Record<string, string> = {
-    a: main, b: shade(main, "#000000", 30), c: shade(main, "#ffffff", 32), k: shade(main, "#000000", 68),
+    a: main, b: shade(main, 0, 0.3), c: shade(main, 255, 0.32), k: shade(main, 0, 0.68),
     h: "#8a6a3a", i: "#5c4424", w: "#e6e6e6",
   };
-  const cells: { x: number; y: number; fill: string }[] = [];
-  rows.forEach((row, y) => {
-    [...row].forEach((c, x) => {
+  let rects = "";
+  SHAPES[shapeOf(id)].forEach((row, y) => {
+    for (let x = 0; x < row.length; ) {
+      const c = row[x] ?? ".";
+      let end = x + 1;
+      while (end < row.length && row[end] === c) end++;
       const fill = fills[c];
-      if (fill) cells.push({ x, y, fill });
-    });
+      if (fill) rects += `<rect x='${x}' y='${y}' width='${end - x}' height='1' fill='${fill}'/>`;
+      x = end;
+    }
   });
-  return (
-    <svg viewBox="0 0 12 12" shapeRendering="crispEdges" aria-hidden="true" className="size-full">
-      {cells.map((c) => (
-        <rect key={`${c.x}-${c.y}`} x={c.x} y={c.y} width={1} height={1} fill={c.fill} />
-      ))}
-    </svg>
-  );
+  const url = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'>${rects}</svg>`)}`;
+  drawings.set(id, url);
+  return url;
 }
 
 /** One item's picture. Decorative: the item's name is given by the slot around it. */
@@ -129,12 +151,13 @@ export function ItemIcon({ id, enchanted = false, className }: { id: string; enc
   const remote = LIVE && /^[a-z0-9_]+$/.test(key) && state !== "failed";
   return (
     <span className={cn("relative block size-8 shrink-0", enchanted && "[filter:drop-shadow(0_0_3px_#b06cff)]", className)}>
-      {state !== "loaded" ? <PixelItem id={key} /> : null}
+      {state !== "loaded" ? <img src={drawing(key)} alt="" draggable={false} className="size-full [image-rendering:pixelated]" /> : null}
       {remote ? (
         <img
           src={`https://mc.nerothe.com/img/1.21.8/minecraft_${key}.png`}
           alt=""
           loading="lazy"
+          draggable={false}
           onLoad={() => setState("loaded")}
           onError={() => setState("failed")}
           className={cn("absolute inset-0 size-full [image-rendering:pixelated]", state !== "loaded" && "opacity-0")}

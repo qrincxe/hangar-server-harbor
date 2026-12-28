@@ -1,7 +1,11 @@
 import { api } from "@/lib/api/client";
+import itemNames from "@/lib/item-names.json";
 import type { Gamemode, PlayerActionName, PlayerActionParams } from "@/lib/api/types";
 
 // Shared words, lists and small maths for Player Management.
+
+// The game's own English name wherever it isn't simply the ID in title case ("Block of Diamond").
+const GAME_NAMES: Record<string, string> = itemNames;
 
 /** Carries out one fixed player action. The panel checks permission and records who did it. */
 export function playerAction(serverId: string, player: { uuid: string; name: string }, action: PlayerActionName, params: PlayerActionParams = {}) {
@@ -43,7 +47,8 @@ export function titleCase(id: string): string {
 
 /** "diamond_sword" or "minecraft:diamond_sword" to "Diamond Sword". */
 export function itemLabel(id: string): string {
-  return titleCase(id.replace(/^minecraft:/, "").replace(/^[a-z0-9_.-]+:/, ""));
+  const key = id.replace(/^minecraft:/, "").replace(/^[a-z0-9_.-]+:/, "");
+  return GAME_NAMES[key] ?? titleCase(key);
 }
 
 export function formatPlaytime(seconds: number | null): string {
@@ -147,32 +152,6 @@ export function maxDurability(id: string): number | null {
   const base = ARMOR_PIECE[piece];
   return factor && base ? factor * base : null;
 }
-
-const MATERIALS = ["wooden", "stone", "iron", "golden", "diamond", "netherite"];
-const ARMORS = ["leather", "chainmail", "iron", "golden", "diamond", "netherite"];
-const COMMON = [
-  "bow", "crossbow", "arrow", "shield", "trident", "mace", "elytra", "totem_of_undying", "fishing_rod", "shears", "flint_and_steel",
-  "golden_apple", "enchanted_golden_apple", "apple", "bread", "cooked_beef", "cooked_porkchop", "cooked_chicken", "cooked_mutton",
-  "cooked_salmon", "cooked_cod", "baked_potato", "carrot", "golden_carrot", "cookie", "pumpkin_pie", "melon_slice", "sweet_berries", "cake",
-  "diamond", "emerald", "netherite_ingot", "netherite_scrap", "gold_ingot", "iron_ingot", "copper_ingot", "coal", "charcoal", "redstone",
-  "lapis_lazuli", "quartz", "amethyst_shard", "flint", "gold_nugget", "iron_nugget",
-  "diamond_block", "emerald_block", "gold_block", "iron_block", "netherite_block", "redstone_block", "coal_block", "lapis_block",
-  "ender_pearl", "ender_eye", "blaze_rod", "blaze_powder", "nether_star", "ghast_tear", "slime_ball", "gunpowder", "bone", "bone_meal",
-  "string", "feather", "leather", "stick", "paper", "book", "enchanted_book", "experience_bottle", "name_tag", "lead", "saddle", "map",
-  "torch", "lantern", "bucket", "water_bucket", "lava_bucket", "milk_bucket", "glass_bottle", "potion", "splash_potion", "firework_rocket",
-  "stone", "cobblestone", "deepslate", "cobbled_deepslate", "dirt", "grass_block", "sand", "gravel", "glass", "obsidian", "crying_obsidian",
-  "netherrack", "end_stone", "bricks", "stone_bricks", "oak_log", "spruce_log", "birch_log", "oak_planks", "spruce_planks", "birch_planks",
-  "white_wool", "red_wool", "blue_wool", "green_wool", "black_wool", "tnt", "chest", "ender_chest", "shulker_box", "crafting_table", "furnace",
-  "anvil", "enchanting_table", "bookshelf", "beacon", "hopper", "piston", "redstone_torch", "repeater", "ladder", "scaffolding", "white_bed",
-  "oak_sapling", "wheat", "wheat_seeds", "sugar_cane", "ice", "snow_block", "sponge", "oak_boat", "minecart", "rail", "compass", "clock", "spyglass",
-];
-
-/** Items offered in the picker. Any other Minecraft item can still be typed by its ID. */
-export const ITEM_CATALOG: string[] = [
-  ...MATERIALS.flatMap((m) => ["sword", "pickaxe", "axe", "shovel", "hoe"].map((t) => `${m}_${t}`)),
-  ...ARMORS.flatMap((m) => ["helmet", "chestplate", "leggings", "boots"].map((p) => `${m}_${p}`)),
-  ...COMMON,
-];
 
 export const ITEM_ID = /^(?:[a-z0-9_.-]{1,32}:)?[a-z0-9_]{1,64}$/;
 

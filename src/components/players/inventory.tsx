@@ -1,15 +1,16 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { Confirm } from "@/components/confirm";
-import { Chest, Plus, RefreshCw, Search, Trash2, X } from "@/components/icons";
+import { Plus, RefreshCw, Trash2, X } from "@/components/icons";
+import { PlayerHead } from "@/components/pixel-art";
 import { ItemIcon } from "@/components/players/item-icon";
+import { AddItemDialog } from "@/components/players/item-picker";
+import { SlotTooltip } from "@/components/players/slot-tooltip";
 import type { PlayerAct } from "@/components/players/use-player";
-import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { ItemStack, PlayerDetail } from "@/lib/api/types";
-import { ITEM_CATALOG, ITEM_ID, SLOTS, itemLabel, maxDurability, slotLabel } from "@/lib/players";
+import { SLOTS, itemLabel, maxDurability, slotLabel } from "@/lib/players";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -22,12 +23,10 @@ function describe(item: ItemStack): string {
   return item.count > 1 ? `${name} ×${item.count}` : name;
 }
 
-function Slot({ slot, item, selected, moving, editable, onPick }: {
+function Slot({ slot, item, selected, editable, onPick }: {
   slot: string;
   item: ItemStack | undefined;
   selected: boolean;
-  /** Another item is selected and this empty slot can take it. */
-  moving: boolean;
   editable: boolean;
   onPick: (slot: string) => void;
 }) {
@@ -37,27 +36,27 @@ function Slot({ slot, item, selected, moving, editable, onPick }: {
   const body = (
     <>
       {item ? (
-        <ItemIcon id={item.id} enchanted={item.enchanted} className="absolute inset-[14%] size-auto" />
+        <ItemIcon id={item.id} enchanted={item.enchanted} className="absolute inset-[12%] size-auto" />
       ) : ghost ? (
-        <ItemIcon id={ghost} className="absolute inset-[18%] size-auto opacity-15 grayscale" />
+        <ItemIcon id={ghost} className="absolute inset-[16%] size-auto opacity-30 brightness-0" />
       ) : null}
-      {item && item.count > 1 ? <span className="mc-count absolute right-[7%] bottom-[5%] text-[clamp(10px,2.6vw,15px)]">{item.count}</span> : null}
-      {left !== null ? (
-        <span className="absolute inset-x-[12%] bottom-[9%] h-[5%] min-h-[2px] bg-black">
-          <span className="block h-full" style={{ width: `${left * 100}%`, backgroundColor: `hsl(${Math.round(left * 120)} 85% 48%)` }} />
+      {item && item.count > 1 ? <span className="mc-count absolute right-[6%] bottom-[4%] text-[clamp(11px,3vw,17px)]">{item.count}</span> : null}
+      {left !== null && left < 1 ? (
+        <span className="absolute inset-x-[12%] bottom-[9%] h-[6%] min-h-[2px] bg-black">
+          <span className="block h-1/2 min-h-px" style={{ width: `${left * 100}%`, backgroundColor: `hsl(${Math.round(left * 120)} 100% 50%)` }} />
         </span>
       ) : null}
     </>
   );
   const label = `${slotLabel(slot)}: ${item ? describe(item) : "empty"}`;
   if (!editable && !item) return <div className="mc-slot" role="img" aria-label={label}>{body}</div>;
-  const cell = (
+  return (
     <button
       type="button"
       className="mc-slot cursor-pointer disabled:cursor-default"
       data-selected={selected}
-      data-target={moving && !item}
       data-slot-name={slot}
+      data-tip={item ? slot : undefined}
       aria-label={label}
       aria-pressed={item ? selected : undefined}
       disabled={!editable}
@@ -66,83 +65,19 @@ function Slot({ slot, item, selected, moving, editable, onPick }: {
       {body}
     </button>
   );
-  if (!item) return cell;
-  return (
-    <Tip
-      label={
-        <span className="block text-left">
-          <span className="block font-medium">{item.name ?? itemLabel(item.id)}</span>
-          {item.name ? <span className="block opacity-70">{itemLabel(item.id)}</span> : null}
-          <span className="block font-mono text-[11px] opacity-70">minecraft:{item.id}</span>
-          {item.count > 1 ? <span className="block opacity-80">Quantity: {item.count}</span> : null}
-          {max && item.damage !== null ? <span className="block opacity-80">Durability: {Math.max(0, max - item.damage)} / {max}</span> : null}
-          {item.enchanted ? <span className="block opacity-80">Enchanted</span> : null}
-        </span>
-      }
-    >
-      {cell}
-    </Tip>
-  );
 }
 
-function AddItemDialog({ slot, pending, onClose, onAdd }: { slot: string | null; pending: boolean; onClose: () => void; onAdd: (item: string, count: number) => void }) {
-  const [text, setText] = useState("");
-  const [picked, setPicked] = useState("");
-  const [count, setCount] = useState("1");
-  const typed = text.trim().toLowerCase().replace(/\s+/g, "_");
-  const matches = useMemo(() => ITEM_CATALOG.filter((id) => id.includes(typed.replace(/^minecraft:/, ""))).slice(0, 48), [typed]);
-  const custom = typed && ITEM_ID.test(typed) && !ITEM_CATALOG.includes(typed.replace(/^minecraft:/, "")) ? typed : "";
-  const amount = Number(count);
-  const valid = picked !== "" && Number.isInteger(amount) && amount >= 1 && amount <= 99;
+/** What the game's tooltip says about one stack. */
+function StackTip({ item }: { item: ItemStack }) {
+  const max = maxDurability(item.id);
   return (
-    <Dialog
-      open={slot !== null}
-      onOpenChange={(open) => {
-        if (!open) {
-          onClose();
-          setText("");
-          setPicked("");
-          setCount("1");
-        }
-      }}
-    >
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Add an item</DialogTitle>
-          <DialogDescription>{slot ? `Goes into ${slotLabel(slot).toLowerCase()}.` : ""} Pick from the list, or type any Minecraft item ID.</DialogDescription>
-        </DialogHeader>
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Search items" placeholder="Search items, e.g. diamond sword" className="pl-9" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
-        </div>
-        <div className="mc-inventory grid max-h-56 grid-cols-6 gap-1 overflow-y-auto p-2 sm:grid-cols-8" role="listbox" aria-label="Items">
-          {custom ? (
-            <button type="button" role="option" aria-selected={picked === custom} data-selected={picked === custom} onClick={() => setPicked(custom)} className="mc-slot col-span-full flex aspect-auto! cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-xs">
-              <ItemIcon id={custom} className="size-6" /> Use <span className="font-mono">{custom}</span>
-            </button>
-          ) : null}
-          {matches.map((id) => (
-            <Tip key={id} label={itemLabel(id)}>
-              <button type="button" role="option" aria-label={itemLabel(id)} aria-selected={picked === id} data-selected={picked === id} onClick={() => setPicked(id)} className="mc-slot cursor-pointer">
-                <ItemIcon id={id} className="absolute inset-[14%] size-auto" />
-              </button>
-            </Tip>
-          ))}
-          {matches.length === 0 && !custom ? <p className="col-span-full px-2 py-6 text-center text-xs text-muted-foreground">No item matches. Type its exact ID, such as trial_key.</p> : null}
-        </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
-          <p className="min-w-0 truncate text-sm">{picked ? <>Selected: <span className="font-medium">{itemLabel(picked)}</span></> : <span className="text-muted-foreground">Nothing selected yet</span>}</p>
-          <label className="flex items-center gap-2 text-sm">
-            Quantity
-            <Input aria-label="Quantity" type="number" min={1} max={99} className="h-9 w-20" value={count} onChange={(e) => setCount(e.target.value)} />
-          </label>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button disabled={!valid || pending} onClick={() => onAdd(picked, amount)}><Plus /> Add item</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <span className={cn("block", item.name && "italic")} {...(item.enchanted ? { "data-enchanted": "" } : {})}>{item.name ?? itemLabel(item.id)}</span>
+      {item.name ? <span data-dim className="block">{itemLabel(item.id)}</span> : null}
+      {item.enchanted ? <span data-dim className="block">Enchanted</span> : null}
+      {max && item.damage !== null ? <span className="block">Durability: {Math.max(0, max - item.damage)} / {max}</span> : null}
+      <span data-dim className="block">minecraft:{item.id}</span>
+    </>
   );
 }
 
@@ -157,8 +92,10 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const [count, setCount] = useState("");
+  const frame = useRef<HTMLDivElement>(null);
   const items = kind === "inventory" ? player.inventory : player.enderChest;
-  const bySlot = useMemo(() => new Map(items.map((i) => [i.slot, i])), [items]);
+  // The Ender Chest screen also shows what the player carries, as in the game, so items can cross over.
+  const bySlot = useMemo(() => new Map([...player.inventory, ...player.enderChest].map((i) => [i.slot, i])), [player.inventory, player.enderChest]);
   const editable = player.online;
   const picked = selected ? bySlot.get(selected) : undefined;
   const order = kind === "inventory" ? [...SLOTS.hotbar, ...SLOTS.main] : SLOTS.ender;
@@ -180,7 +117,7 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
     setAdding(slot);
   };
   const cell = (slot: string) => (
-    <Slot key={slot} slot={slot} item={bySlot.get(slot)} selected={selected === slot} moving={Boolean(picked)} editable={editable} onPick={pick} />
+    <Slot key={slot} slot={slot} item={bySlot.get(slot)} selected={selected === slot} editable={editable} onPick={pick} />
   );
   const amount = Number(count);
 
@@ -219,25 +156,32 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
             {player.name} is offline, so this shows what the server last saved. Items can be changed once they are on the server.
           </p>
         ) : null}
-        <div className="mc-inventory mx-auto w-full max-w-[520px] p-2.5 sm:p-3.5" data-testid={`${kind}-grid`}>
+        <div ref={frame} className="mc-inventory mx-auto w-full max-w-[528px] p-3 sm:p-4" data-testid={`${kind}-grid`}>
           {kind === "inventory" ? (
-            <>
-              <p className="mb-1.5 font-pixel text-xs text-foreground/70">Armor and offhand</p>
-              <div className="mb-3 grid grid-cols-9 gap-1">
-                {SLOTS.armor.map(cell)}
-                <div className="col-start-6 grid">{cell(SLOTS.offhand)}</div>
+            <div className="grid grid-cols-9">
+              <div className="col-start-1 row-span-4 row-start-1 grid">{SLOTS.armor.map(cell)}</div>
+              <div className="mc-well col-span-3 col-start-2 row-span-4 row-start-1 mx-[5%] grid place-items-center">
+                <PlayerHead name={player.name} className="size-[46%] rounded-none" />
               </div>
-              <p className="mb-1.5 font-pixel text-xs text-foreground/70">Inventory</p>
-              <div className="grid grid-cols-9 gap-1">{SLOTS.main.map(cell)}</div>
-              <p className="mt-3 mb-1.5 font-pixel text-xs text-foreground/70">Hotbar</p>
-              <div className="grid grid-cols-9 gap-1">{SLOTS.hotbar.map(cell)}</div>
-            </>
+              <div className="col-start-5 row-start-4 grid">{cell(SLOTS.offhand)}</div>
+              <p className="mc-label col-span-4 col-start-6 row-start-1 min-w-0 truncate pl-[6%]">{player.name}</p>
+            </div>
           ) : (
             <>
-              <p className="mb-1.5 flex items-center gap-1.5 font-pixel text-xs text-foreground/70"><Chest className="size-3.5" /> Ender Chest</p>
-              <div className="grid grid-cols-9 gap-1">{SLOTS.ender.map(cell)}</div>
+              <p className="mc-label mb-1.5">Ender Chest</p>
+              <div className="grid grid-cols-9">{SLOTS.ender.map(cell)}</div>
             </>
           )}
+          <p className="mc-label mt-3 mb-1.5">Inventory</p>
+          <div className="grid grid-cols-9">{SLOTS.main.map(cell)}</div>
+          <div className="mt-[2.5%] grid grid-cols-9">{SLOTS.hotbar.map(cell)}</div>
+          <SlotTooltip
+            within={frame}
+            render={(slot) => {
+              const item = bySlot.get(slot);
+              return item ? <StackTip item={item} /> : null;
+            }}
+          />
         </div>
 
         {editable ? (

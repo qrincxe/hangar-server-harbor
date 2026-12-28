@@ -52,6 +52,15 @@ describe("Inventory viewer", () => {
     expect(mutate).toHaveBeenLastCalledWith(expect.objectContaining({ action: "item-remove", params: { slot: "container.9" } }));
   });
 
+  it("shows the carried items under the Ender Chest and moves an item into the chest", () => {
+    const mutate = vi.fn();
+    render(<InventoryView player={player(true)} kind="ender" act={{ mutate, isPending: false } as unknown as PlayerAct} refresh={() => {}} refreshing={false} />);
+    expect(within(screen.getByTestId("ender-grid")).getAllByRole("button")).toHaveLength(63);
+    fireEvent.click(screen.getByRole("button", { name: "Hotbar slot 1: Diamond Sword" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ender Chest slot 1: empty" }));
+    expect(mutate).toHaveBeenCalledWith(expect.objectContaining({ action: "item-move", params: { slot: "container.0", to: "enderchest.0" } }));
+  });
+
   it("asks before clearing the inventory", () => {
     const mutate = mount();
     fireEvent.click(screen.getByRole("button", { name: "Clear inventory" }));

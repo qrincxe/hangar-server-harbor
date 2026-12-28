@@ -211,38 +211,142 @@
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 28%), inset 0 -1px 0 oklch(0 0 0 / 25%);
 }
 
-/* Minecraft inventory window: a bevelled stone panel with sunken slots. Blocky on purpose. */
+/* Minecraft's own inventory window. These are the game's fixed colours, not interface colours. */
 @utility mc-inventory {
+  position: relative;
+  border: 2px solid #000;
   border-radius: 6px;
-  background-color: oklch(0.31 0.006 250);
-  box-shadow: inset 2px 2px 0 oklch(1 0 0 / 15%), inset -2px -2px 0 oklch(0 0 0 / 45%), 0 0 0 1px oklch(0 0 0 / 70%), 0 14px 32px oklch(0 0 0 / 35%);
+  background-color: #c6c6c6;
+  color: #404040;
+  box-shadow: inset 4px 4px 0 #fff, inset -4px -4px 0 #555, 0 14px 32px oklch(0 0 0 / 35%);
 }
 @utility mc-slot {
   position: relative;
   aspect-ratio: 1;
-  background-color: oklch(0.2 0.005 250);
-  box-shadow: inset 2px 2px 0 oklch(0 0 0 / 55%), inset -2px -2px 0 oklch(1 0 0 / 13%);
-  transition: background-color 120ms ease;
-  &:is(button):hover,
-  &:is(button):focus-visible {
-    background-color: oklch(0.37 0.008 250);
+  background-color: #8b8b8b;
+  box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff;
+  &:focus-visible {
     outline: none;
   }
-  &[data-selected="true"] {
-    background-color: color-mix(in oklab, var(--primary) 26%, oklch(0.2 0.005 250));
-    box-shadow: inset 0 0 0 2px var(--primary);
+  /* The game lights a slot up under the pointer; the same light marks the picked item. */
+  &:is(button):not(:disabled):hover::before,
+  &:is(button):focus-visible::before,
+  &[data-selected="true"]::before {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    background-color: rgb(255 255 255 / 50%);
+    pointer-events: none;
   }
-  &[data-target="true"] {
-    box-shadow: inset 2px 2px 0 oklch(0 0 0 / 55%), inset -2px -2px 0 oklch(1 0 0 / 13%), inset 0 0 0 1px color-mix(in oklab, var(--primary) 55%, transparent);
+  &[data-selected="true"] {
+    box-shadow: inset 0 0 0 2px #fff;
   }
 }
 /* Item counts sit bottom-right in white with a hard shadow, as in the game. */
 @utility mc-count {
-  font-weight: 700;
+  font-family: var(--font-pixel);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  color: oklch(1 0 0);
-  text-shadow: 1.5px 1.5px 0 oklch(0.25 0 0);
+  color: #fff;
+  text-shadow: 2px 2px 0 #3f3f3f;
+  pointer-events: none;
+}
+@utility mc-label {
+  font-family: var(--font-pixel);
+  font-size: 0.9375rem;
+  line-height: 1.1;
+  color: #404040;
+}
+/* The black box that holds the player's picture. */
+@utility mc-well {
+  background-color: #000;
+  box-shadow: inset 2px 2px 0 #373737, inset -2px -2px 0 #fff;
+}
+/* Creative-menu tabs: the picked one joins the window, the others sit a little lower. */
+@utility mc-tab {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 2.75rem;
+  cursor: pointer;
+  border: 2px solid #000;
+  background-color: #c6c6c6;
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  &[data-row="top"] {
+    margin-top: 0.375rem;
+    border-bottom: 0;
+    border-radius: 6px 6px 0 0;
+    box-shadow: inset 4px 4px 0 #fff, inset -4px 0 0 #555;
+  }
+  &[data-row="bottom"] {
+    margin-bottom: 0.375rem;
+    border-top: 0;
+    border-radius: 0 0 6px 6px;
+    box-shadow: inset 4px 0 0 #fff, inset -4px -4px 0 #555;
+  }
+  &[aria-selected="true"] {
+    z-index: 1;
+    height: 3.5rem;
+  }
+  &[data-row="top"][aria-selected="true"] {
+    margin-top: 0;
+    margin-bottom: -6px;
+  }
+  &[data-row="bottom"][aria-selected="true"] {
+    margin-top: -6px;
+    margin-bottom: 0;
+  }
+}
+/* The game's text box: black with a grey frame and white letters. */
+@utility mc-field {
+  min-width: 0;
+  border: 2px solid #a0a0a0;
+  background-color: #000;
+  padding: 0.125rem 0.375rem;
+  font-family: var(--font-pixel);
+  font-size: 0.875rem;
+  color: #fff;
+  &::placeholder {
+    color: #8b8b8b;
+  }
+  &:focus-visible {
+    outline: none;
+    border-color: #fff;
+  }
+}
+@utility mc-scroll {
+  scrollbar-color: #c6c6c6 #8b8b8b;
+  scrollbar-gutter: stable;
+}
+/* The game's dark purple item tooltip, which follows the pointer. */
+@utility mc-tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  max-width: min(20rem, calc(100vw - 1rem));
+  pointer-events: none;
+  border: 2px solid #2d0a63;
+  outline: 2px solid rgb(16 0 16 / 94%);
+  background-color: rgb(16 0 16 / 94%);
+  padding: 0.25rem 0.5rem;
+  font-family: var(--font-pixel);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: #fff;
+  text-shadow: 2px 2px 0 #3f3f3f;
+  & [data-dim] {
+    color: #a8a8a8;
+    text-shadow: 2px 2px 0 #2a2a2a;
+  }
+  & [data-enchanted] {
+    color: #55ffff;
+    text-shadow: 2px 2px 0 #153f3f;
+  }
 }
 
 @utility gloss-edge {
