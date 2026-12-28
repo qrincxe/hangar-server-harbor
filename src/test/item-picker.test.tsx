@@ -32,7 +32,7 @@ describe("Item picker", () => {
     fireEvent.click(screen.getByRole("option", { name: "Diamond Sword" }));
     fireEvent.change(screen.getByRole("spinbutton", { name: "Quantity" }), { target: { value: "2" } });
     expect(screen.getByRole("button", { name: "Add item" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("option", { name: "Arrow", exact: true }));
+    fireEvent.click(screen.getByRole("option", { name: /^Arrow$/ }));
     fireEvent.click(screen.getByRole("button", { name: "Add item" }));
     expect(onAdd).toHaveBeenCalledWith("arrow", 2);
   });
