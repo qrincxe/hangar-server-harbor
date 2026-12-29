@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 
 import { Confirm } from "@/components/confirm";
 import { Plus, RefreshCw, Trash2, X } from "@/components/icons";
-import { PlayerHead } from "@/components/pixel-art";
+import { PlayerBody } from "@/components/pixel-art";
 import { ItemIcon } from "@/components/players/item-icon";
 import { AddItemDialog } from "@/components/players/item-picker";
 import { maxStack } from "@/lib/item-textures";
@@ -162,8 +162,8 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
           {kind === "inventory" ? (
             <div className="grid grid-cols-9">
               <div className="col-start-1 row-span-4 row-start-1 grid">{SLOTS.armor.map(cell)}</div>
-              <div className="mc-well col-span-3 col-start-2 row-span-4 row-start-1 mx-[5%] grid place-items-center">
-                <PlayerHead name={player.name} className="size-[46%] rounded-none" />
+              <div className="mc-well col-span-3 col-start-2 row-span-4 row-start-1 mx-[5%] grid place-items-center overflow-hidden p-1.5">
+                <PlayerBody key={player.name} name={player.name} />
               </div>
               <div className="col-start-5 row-start-4 grid">{cell(SLOTS.offhand)}</div>
               <p className="mc-label col-span-4 col-start-6 row-start-1 min-w-0 truncate pl-[6%]">{player.name}</p>
