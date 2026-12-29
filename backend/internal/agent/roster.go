@@ -44,6 +44,7 @@ type playerData struct {
 	LastSeen          int64
 	LastName          string
 	Inventory         []itemStack
+	Selected          int
 	EnderChest        []itemStack
 	Effects           []playerEffect
 	Frozen, God, Fly  bool
@@ -189,6 +190,7 @@ func parsePlayer(root map[string]any) *playerData {
 		p.Health = v
 	}
 	p.Hunger = int(nbtInt(root["foodLevel"]))
+	p.Selected = int(nbtInt(root["SelectedItemSlot"]))
 	p.XpLevel = int(nbtInt(root["XpLevel"]))
 	p.XpTotal = int(nbtInt(root["XpTotal"]))
 	p.XpProgress, _ = nbtNum(root["XpP"])
@@ -612,6 +614,7 @@ func (a *Agent) handleRosterPlayer(w http.ResponseWriter, r *http.Request) {
 		out["savedAt"] = p.SavedAt.UTC().Format(time.RFC3339)
 		out["inventory"], out["enderChest"], out["effects"] = p.Inventory, p.EnderChest, p.Effects
 		out["frozen"], out["god"], out["fly"] = p.Frozen, p.God, p.Fly
+		out["selectedSlot"] = p.Selected
 	}
 	reply(w, http.StatusOK, out)
 }

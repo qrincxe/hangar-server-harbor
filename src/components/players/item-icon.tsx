@@ -120,7 +120,7 @@ function shade(colour: string, towards: 0 | 255, amount: number): string {
 
 // Each drawing is built once as a tiny picture, so a grid of hundreds of items is one element each.
 const drawings = new Map<string, string>();
-function drawing(id: string): string {
+export function drawing(id: string): string {
   const known = drawings.get(id);
   if (known) return known;
   const main = colourOf(id);

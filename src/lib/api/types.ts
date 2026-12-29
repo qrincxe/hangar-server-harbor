@@ -429,6 +429,8 @@ export interface PlayerDetail extends RosterPlayer {
   fly: boolean;
   /** The server's Minecraft version, such as 1.21.4. Missing from a node that hasn't been updated. */
   version?: string;
+  /** The hotbar slot (0-8) the player is holding. Missing from a node that hasn't been updated. */
+  selectedSlot?: number;
   /** What this server's Minecraft version and plugins allow. */
   capabilities: { flight: boolean; health: boolean; itemCount: boolean; itemMove: boolean };
 }

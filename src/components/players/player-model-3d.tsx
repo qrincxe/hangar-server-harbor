@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { IdleAnimation, SkinViewer } from "skinview3d";
+import { BoxGeometry, CanvasTexture, Color, Group, InstancedMesh, Mesh, MeshStandardMaterial, NearestFilter, Object3D, SRGBColorSpace } from "three";
 
 import { PlayerBody } from "@/components/pixel-art";
+import { drawing } from "@/components/players/item-icon";
 import { LIVE } from "@/lib/api/client";
+import { textureKey, textureSources } from "@/lib/item-textures";
 
 // Loaded only inside ClientOnly so SSR and tests never touch WebGL.
 
@@ -103,11 +106,208 @@ function buildFallbackSkin(name: string): HTMLCanvasElement {
   return canvas;
 }
 
+// ---- Armor and held items -------------------------------------------------------------------
+
+const ARMOR_COLOUR: Record<string, string> = {
+  leather: "#a0653f", chainmail: "#a4a8ab", iron: "#dcdcdc", golden: "#f5d23c", diamond: "#4ee3d8",
+  netherite: "#4b4548", turtle: "#47a54b", copper: "#c96f4f",
+};
+
+function armorColour(id: string, piece: string): string | null {
+  const key = textureKey(id);
+  if (!key.endsWith(`_${piece}`)) return null;
+  return ARMOR_COLOUR[key.slice(0, -piece.length - 1)] ?? null;
+}
+
+/** A small speckled armor texture in one material's colour; `visor` cuts the face opening of a helmet. */
+function armorMaterial(colour: string, visor = false): MeshStandardMaterial {
+  const canvas = document.createElement("canvas");
+  canvas.width = 8;
+  canvas.height = 8;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const base = new Color(colour);
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        if (visor && y >= 4 && x >= 1 && x <= 6) continue;
+        const edge = x === 0 || y === 0 || x === 7 || y === 7;
+        const tone = edge ? 0.72 : (hash(`${colour}:${x}:${y}`) & 3) === 0 ? 0.86 : 1;
+        ctx.fillStyle = `#${base.clone().multiplyScalar(tone).getHexString()}`;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  const map = new CanvasTexture(canvas);
+  map.magFilter = NearestFilter;
+  map.minFilter = NearestFilter;
+  map.colorSpace = SRGBColorSpace;
+  return new MeshStandardMaterial({ map, transparent: visor, alphaTest: visor ? 0.5 : 0 });
+}
+
+function plate(parent: Object3D, size: [number, number, number], y: number, colour: string, visor = false): Mesh {
+  const plain = armorMaterial(colour);
+  // Box faces are ordered +x, -x, +y, -y, +z (the front), -z.
+  const mesh = new Mesh(new BoxGeometry(...size), visor ? [plain, plain, plain, plain, armorMaterial(colour, true), plain] : plain);
+  mesh.position.y = y;
+  parent.add(mesh);
+  return mesh;
+}
+
+const pixelCache = new Map<string, Promise<ImageData | null>>();
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("image"));
+    img.src = url;
+  });
+}
+
+/** The 16×16 pixels of an item: the game's texture where a source allows it, else the drawn icon. */
+function itemPixels(id: string): Promise<ImageData | null> {
+  const known = pixelCache.get(id);
+  if (known) return known;
+  const job = (async () => {
+    const urls = [...textureSources(id).filter((u) => u.includes("project-crafting.github.io")), drawing(id)];
+    for (const url of urls) {
+      try {
+        const img = await loadImage(url);
+        const canvas = document.createElement("canvas");
+        canvas.width = 16;
+        canvas.height = 16;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return null;
+        ctx.imageSmoothingEnabled = false;
+        if (url.startsWith("data:")) ctx.drawImage(img, 0, 0, 16, 16);
+        else {
+          if (img.naturalWidth > img.naturalHeight) continue; // a model sheet, not an icon
+          ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalWidth, 0, 0, 16, 16);
+        }
+        return ctx.getImageData(0, 0, 16, 16);
+      } catch {
+        // try the next source
+      }
+    }
+    return null;
+  })();
+  pixelCache.set(id, job);
+  return job;
+}
+
+/** A held item as the game shows it: a block as a small cube, anything else as its sprite one pixel thick. */
+function heldItem(pixels: ImageData): Object3D {
+  const { data } = pixels;
+  let solid = 0;
+  for (let i = 3; i < data.length; i += 4) if ((data[i] ?? 0) > 127) solid++;
+  const holder = new Group();
+  if (solid === 256) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 16;
+    canvas.height = 16;
+    canvas.getContext("2d")?.putImageData(pixels, 0, 0);
+    const map = new CanvasTexture(canvas);
+    map.magFilter = NearestFilter;
+    map.minFilter = NearestFilter;
+    map.colorSpace = SRGBColorSpace;
+    const cube = new Mesh(new BoxGeometry(4.5, 4.5, 4.5), new MeshStandardMaterial({ map }));
+    cube.position.set(0, -1.5, 2.2);
+    holder.add(cube);
+    return holder;
+  }
+  const size = 0.72;
+  const mesh = new InstancedMesh(new BoxGeometry(size, size, size), new MeshStandardMaterial(), solid);
+  const spot = new Object3D();
+  const colour = new Color();
+  let n = 0;
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const i = (y * 16 + x) * 4;
+      if ((data[i + 3] ?? 0) <= 127) continue;
+      // The grip of a tool sits near the sprite's bottom-left corner, so that point goes in the hand.
+      spot.position.set((x - 4) * size, (11 - y) * size, 0);
+      spot.updateMatrix();
+      mesh.setMatrixAt(n, spot.matrix);
+      mesh.setColorAt(n, colour.setRGB((data[i] ?? 0) / 255, (data[i + 1] ?? 0) / 255, (data[i + 2] ?? 0) / 255, SRGBColorSpace));
+      n++;
+    }
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  // Turn the sprite side-on so it points forward from the hand, as a held sword does.
+  mesh.rotation.y = -Math.PI / 2;
+  holder.add(mesh);
+  return holder;
+}
+
+function disposeAll(objects: Object3D[]) {
+  for (const root of objects) {
+    root.removeFromParent();
+    root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.geometry.dispose();
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m instanceof MeshStandardMaterial) m.map?.dispose();
+        m.dispose();
+      }
+    });
+  }
+}
+
+/** Puts the worn armor and both held items on the character. Returns what it added, for removal. */
+function dress(viewer: SkinViewer, gear: string, alive: () => boolean): Object3D[] {
+  const [head = "", chest = "", legs = "", feet = "", main = "", off = ""] = gear.split("|");
+  const skin = viewer.playerObject.skin;
+  const added: Object3D[] = [];
+  const arms = [skin.rightArm.innerLayer.parent ?? skin.rightArm, skin.leftArm.innerLayer.parent ?? skin.leftArm] as const;
+  const legParts = [skin.rightLeg.innerLayer.parent ?? skin.rightLeg, skin.leftLeg.innerLayer.parent ?? skin.leftLeg] as const;
+
+  const helmet = armorColour(head, "helmet");
+  if (helmet) added.push(plate(skin.head, [10, 10, 10], 4, helmet, true));
+  const chestplate = armorColour(chest, "chestplate");
+  if (chestplate) {
+    added.push(plate(skin.body, [9.4, 12.9, 5.4], 0, chestplate));
+    arms.forEach((arm) => added.push(plate(arm, [5.4, 6.4, 5.4], 3.3, chestplate)));
+  }
+  const leggings = armorColour(legs, "leggings");
+  if (leggings) {
+    added.push(plate(skin.body, [9, 3.6, 5], -4.5, leggings));
+    legParts.forEach((leg, i) => added.push(plate(leg, [4.9, 9, 4.9], 1.7 + i * 0.02, leggings)));
+  }
+  const boots = armorColour(feet, "boots");
+  if (boots) legParts.forEach((leg, i) => added.push(plate(leg, [5.5, 4.6, 5.5], -4 - i * 0.02, boots)));
+
+  [main, off].forEach((id, i) => {
+    const arm = arms[i];
+    if (!id || !arm) return;
+    void itemPixels(id).then((pixels) => {
+      if (!pixels || !alive()) return;
+      const item = heldItem(pixels);
+      item.position.set(0, -5, 0.8);
+      arm.add(item);
+      added.push(item);
+    });
+  });
+  return added;
+}
+
 /** Interactive 3D Minecraft character inside the inventory well: drag to spin 360°. */
-export default function PlayerModel3D({ name }: { name: string }) {
+export default function PlayerModel3D({ name, gear = "" }: { name: string; gear?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(false);
+  const [viewerReady, setViewerReady] = useState<SkinViewer | null>(null);
+
+  useEffect(() => {
+    if (!viewerReady || viewerReady.disposed) return;
+    let live = true;
+    const added = dress(viewerReady, gear, () => live && !viewerReady.disposed);
+    return () => {
+      live = false;
+      disposeAll(added);
+    };
+  }, [viewerReady, gear]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -129,6 +329,7 @@ export default function PlayerModel3D({ name }: { name: string }) {
       return;
     }
 
+    setViewerReady(viewer);
     viewer.controls.enableZoom = false;
     viewer.controls.enablePan = false;
     viewer.playerObject.rotation.y = 0.25;
@@ -162,6 +363,7 @@ export default function PlayerModel3D({ name }: { name: string }) {
     return () => {
       cancelled = true;
       ro.disconnect();
+      setViewerReady(null);
       viewer.dispose();
     };
   }, [name]);

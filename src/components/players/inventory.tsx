@@ -101,6 +101,10 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
   // The Ender Chest screen also shows what the player carries, as in the game, so items can cross over.
   const bySlot = useMemo(() => new Map([...player.inventory, ...player.enderChest].map((i) => [i.slot, i])), [player.inventory, player.enderChest]);
   const editable = player.online;
+  // What the 3D character wears and holds; the main hand is the hotbar slot the player has selected.
+  const held = bySlot.get(`container.${player.selectedSlot ?? 0}`)?.id;
+  const gear = [bySlot.get("armor.head")?.id, bySlot.get("armor.chest")?.id, bySlot.get("armor.legs")?.id, bySlot.get("armor.feet")?.id, held, bySlot.get("weapon.offhand")?.id]
+    .map((id) => id ?? "").join("|");
   const picked = selected ? bySlot.get(selected) : undefined;
   const order = kind === "inventory" ? [...SLOTS.hotbar, ...SLOTS.main] : SLOTS.ender;
   const firstEmpty = order.find((s) => !bySlot.has(s)) ?? null;
@@ -168,7 +172,7 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
               <div className="mc-well col-span-3 col-start-2 row-span-4 row-start-1 mx-[5%] grid place-items-center overflow-hidden">
                 <ClientOnly fallback={<PlayerBody name={player.name} />}>
                   <Suspense fallback={<PlayerBody name={player.name} />}>
-                    <PlayerModel3D name={player.name} />
+                    <PlayerModel3D name={player.name} gear={gear} />
                   </Suspense>
                 </ClientOnly>
               </div>
