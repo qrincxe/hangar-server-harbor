@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { IdleAnimation, SkinViewer } from "skinview3d";
-import { BoxGeometry, CanvasTexture, Color, Group, InstancedMesh, Mesh, MeshStandardMaterial, NearestFilter, Object3D, SRGBColorSpace } from "three";
+import { BoxGeometry, CanvasTexture, Color, DoubleSide, Group, InstancedMesh, Mesh, MeshStandardMaterial, NearestFilter, Object3D, SRGBColorSpace, Texture } from "three";
 
 import { PlayerBody } from "@/components/pixel-art";
 import { drawing } from "@/components/players/item-icon";
@@ -113,10 +113,70 @@ const ARMOR_COLOUR: Record<string, string> = {
   netherite: "#4b4548", turtle: "#47a54b", copper: "#c96f4f",
 };
 
-function armorColour(id: string, piece: string): string | null {
+function armorMaterial_(id: string, piece: string): string | null {
   const key = textureKey(id);
   if (!key.endsWith(`_${piece}`)) return null;
-  return ARMOR_COLOUR[key.slice(0, -piece.length - 1)] ?? null;
+  const material = key.slice(0, -piece.length - 1);
+  return ARMOR_COLOUR[material] ? material : null;
+}
+
+// The game's own armor artwork, as it is wrapped around the player model in Minecraft.
+const ARMOR_ART = "https://cdn.jsdelivr.net/gh/InventivetalentDev/minecraft-assets@1.21.11/assets/minecraft/textures/entity/equipment";
+const ARMOR_FILE: Record<string, string> = {
+  leather: "leather", chainmail: "chainmail", iron: "iron", golden: "gold", diamond: "diamond",
+  netherite: "netherite", turtle: "turtle_scute", copper: "copper",
+};
+const artCache = new Map<string, Promise<HTMLImageElement | null>>();
+
+function armorArt(material: string, leggings: boolean): Promise<HTMLImageElement | null> {
+  const file = ARMOR_FILE[material];
+  if (!file) return Promise.resolve(null);
+  const url = `${ARMOR_ART}/${leggings ? "humanoid_leggings" : "humanoid"}/${file}.png`;
+  const known = artCache.get(url);
+  if (known) return known;
+  const job = loadImage(url).then((img) => (img.naturalWidth === 64 && img.naturalHeight === 32 ? img : null), () => null);
+  artCache.set(url, job);
+  return job;
+}
+
+interface Part { parent: Object3D; size: [number, number, number]; uv: [number, number]; y: number; z?: number; mirror?: boolean }
+
+/** Maps a box onto the 64×32 armor sheet the way Minecraft's player model does. */
+function setArmorUVs(box: BoxGeometry, u: number, v: number, w: number, h: number, d: number) {
+  const face = (x1: number, y1: number, x2: number, y2: number): [number, number][] => [
+    [x1 / 64, 1 - y1 / 32], [x2 / 64, 1 - y1 / 32], [x1 / 64, 1 - y2 / 32], [x2 / 64, 1 - y2 / 32],
+  ];
+  const bottom = face(u + w + d, v, u + w * 2 + d, v + d);
+  const faces = [
+    face(u + w + d, v + d, u + w + d * 2, v + h + d), // +x
+    face(u, v + d, u + d, v + d + h), // -x
+    face(u + d, v, u + w + d, v + d), // top
+    [bottom[2], bottom[3], bottom[0], bottom[1]], // bottom
+    face(u + d, v + d, u + w + d, v + d + h), // front
+    face(u + w + d * 2, v + d, u + w * 2 + d * 2, v + h + d), // back
+  ];
+  const attr = box.getAttribute("uv");
+  faces.flat().forEach((uv, i) => {
+    if (uv) attr.setXY(i, uv[0], uv[1]);
+  });
+  attr.needsUpdate = true;
+}
+
+function wornPart(img: HTMLImageElement, material: string, part: Part, inflate: number): Mesh {
+  const [w, h, d] = part.size;
+  const box = new BoxGeometry(w + inflate * 2, h + inflate * 2, d + inflate * 2);
+  setArmorUVs(box, part.uv[0], part.uv[1], w, h, d);
+  const map = new Texture(img);
+  map.magFilter = NearestFilter;
+  map.minFilter = NearestFilter;
+  map.colorSpace = SRGBColorSpace;
+  map.needsUpdate = true;
+  // Leather armor is stored grey and dyed by the game; undyed leather is this brown.
+  const mesh = new Mesh(box, new MeshStandardMaterial({ map, alphaTest: 0.5, side: DoubleSide, color: material === "leather" ? "#a06540" : "#ffffff" }));
+  mesh.position.set(0, part.y, part.z ?? 0);
+  if (part.mirror) mesh.scale.x = -1;
+  part.parent.add(mesh);
+  return mesh;
 }
 
 /** A small speckled armor texture in one material's colour; `visor` cuts the face opening of a helmet. */
@@ -263,20 +323,37 @@ function dress(viewer: SkinViewer, gear: string, alive: () => boolean): Object3D
   const arms = [skin.rightArm.innerLayer.parent ?? skin.rightArm, skin.leftArm.innerLayer.parent ?? skin.leftArm] as const;
   const legParts = [skin.rightLeg.innerLayer.parent ?? skin.rightLeg, skin.leftLeg.innerLayer.parent ?? skin.leftLeg] as const;
 
-  const helmet = armorColour(head, "helmet");
-  if (helmet) added.push(plate(skin.head, [10, 10, 10], 4, helmet, true));
-  const chestplate = armorColour(chest, "chestplate");
-  if (chestplate) {
-    added.push(plate(skin.body, [9.4, 12.9, 5.4], 0, chestplate));
-    arms.forEach((arm) => added.push(plate(arm, [5.4, 6.4, 5.4], 3.3, chestplate)));
-  }
-  const leggings = armorColour(legs, "leggings");
-  if (leggings) {
-    added.push(plate(skin.body, [9, 3.6, 5], -4.5, leggings));
-    legParts.forEach((leg, i) => added.push(plate(leg, [4.9, 9, 4.9], 1.7 + i * 0.02, leggings)));
-  }
-  const boots = armorColour(feet, "boots");
-  if (boots) legParts.forEach((leg, i) => added.push(plate(leg, [5.5, 4.6, 5.5], -4 - i * 0.02, boots)));
+  const wear = (id: string, piece: string, parts: Part[], fallback: (colour: string) => Mesh[]) => {
+    const material = armorMaterial_(id, piece);
+    if (!material) return;
+    const inflate = piece === "leggings" ? 0.5 : 1;
+    void armorArt(material, piece === "leggings").then((img) => {
+      if (!alive()) return;
+      if (img) parts.forEach((part) => added.push(wornPart(img, material, part, inflate)));
+      else added.push(...fallback(ARMOR_COLOUR[material] ?? "#dcdcdc"));
+    });
+  };
+  const [rightArm, leftArm] = arms;
+  const [rightLeg, leftLeg] = legParts;
+  // Where each part sits on the game's 64×32 armor sheet; left limbs reuse the right ones mirrored.
+  const armParts: Part[] = [
+    { parent: rightArm, size: [4, 12, 4], uv: [40, 16], y: 0.03 },
+    { parent: leftArm, size: [4, 12, 4], uv: [40, 16], y: 0.03, mirror: true },
+  ];
+  const legPartsOf = (lift: number): Part[] => [
+    { parent: rightLeg, size: [4, 12, 4], uv: [0, 16], y: lift },
+    { parent: leftLeg, size: [4, 12, 4], uv: [0, 16], y: lift, z: 0.03, mirror: true },
+  ];
+  wear(head, "helmet", [{ parent: skin.head, size: [8, 8, 8], uv: [0, 0], y: 4 }], (c) => [plate(skin.head, [10, 10, 10], 4, c, true)]);
+  wear(chest, "chestplate", [{ parent: skin.body, size: [8, 12, 4], uv: [16, 16], y: 0 }, ...armParts], (c) => [
+    plate(skin.body, [9.4, 12.9, 5.4], 0, c),
+    ...arms.map((arm) => plate(arm, [5.4, 6.4, 5.4], 3.3, c)),
+  ]);
+  wear(legs, "leggings", [{ parent: skin.body, size: [8, 12, 4], uv: [16, 16], y: 0 }, ...legPartsOf(0)], (c) => [
+    plate(skin.body, [9, 3.6, 5], -4.5, c),
+    ...legParts.map((leg, i) => plate(leg, [4.9, 9, 4.9], 1.7 + i * 0.02, c)),
+  ]);
+  wear(feet, "boots", legPartsOf(-0.02), (c) => legParts.map((leg, i) => plate(leg, [5.5, 4.6, 5.5], -4 - i * 0.02, c)));
 
   [main, off].forEach((id, i) => {
     const arm = arms[i];
