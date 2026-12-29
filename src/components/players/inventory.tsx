@@ -1,8 +1,11 @@
-import { useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useMemo, useRef, useState } from "react";
+import { ClientOnly } from "@tanstack/react-router";
 
 import { Confirm } from "@/components/confirm";
 import { Plus, RefreshCw, Trash2, X } from "@/components/icons";
 import { PlayerBody } from "@/components/pixel-art";
+
+const PlayerModel3D = lazy(() => import("@/components/players/player-model-3d"));
 import { ItemIcon } from "@/components/players/item-icon";
 import { AddItemDialog } from "@/components/players/item-picker";
 import { maxStack } from "@/lib/item-textures";
@@ -162,8 +165,12 @@ export function InventoryView({ player, kind, act, refresh, refreshing }: {
           {kind === "inventory" ? (
             <div className="grid grid-cols-9">
               <div className="col-start-1 row-span-4 row-start-1 grid">{SLOTS.armor.map(cell)}</div>
-              <div className="mc-well col-span-3 col-start-2 row-span-4 row-start-1 mx-[5%] grid place-items-center overflow-hidden p-1.5">
-                <PlayerBody key={player.name} name={player.name} />
+              <div className="mc-well col-span-3 col-start-2 row-span-4 row-start-1 mx-[5%] grid place-items-center overflow-hidden">
+                <ClientOnly fallback={<PlayerBody name={player.name} />}>
+                  <Suspense fallback={<PlayerBody name={player.name} />}>
+                    <PlayerModel3D name={player.name} />
+                  </Suspense>
+                </ClientOnly>
               </div>
               <div className="col-start-5 row-start-4 grid">{cell(SLOTS.offhand)}</div>
               <p className="mc-label col-span-4 col-start-6 row-start-1 min-w-0 truncate pl-[6%]">{player.name}</p>
