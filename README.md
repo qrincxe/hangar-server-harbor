@@ -33,6 +33,7 @@ docker compose up -d --build
 | --- | --- |
 | Update, or apply changes to `.env` | `sudo bash update.sh` |
 | Diagnose and rebuild | `sudo bash repair.sh` |
+| Move the dashboard to another machine | `sudo bash move.sh pack`, then `sudo bash move.sh restore FILE` on the new one |
 | Remove the panel, keep all data | `sudo bash uninstall.sh` |
 | Reset a forgotten password | `docker compose exec panel minepanel reset-password <username>` |
 | View logs | `docker compose logs -f panel` |
