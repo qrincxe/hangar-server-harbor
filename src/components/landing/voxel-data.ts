@@ -5,25 +5,30 @@
 export const B = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, COBBLE: 4, SAND: 5, WATER: 6, LOG: 7, LEAVES: 8, PLANKS: 9, GLASS: 10,
   COAL: 11, IRON: 12, GOLD: 13, DIAMOND: 14, TNT: 15, GLOW: 16, ROOF: 17, LAVA: 18,
+  EMBER: 19, ASH: 20, MAGMA: 21, AMBER: 22, CHAR: 23, CRIMSON: 24, PALE: 25, PALE_BRICK: 26, VIOLET: 27, OBSIDIAN: 28, SNOW: 29, ICE: 30, PINE: 31,
 } as const;
 
 export const SIZE = 40;
 export const HALF = 20;
 export const inside = (x: number, y: number, z: number) => x >= -HALF && x < HALF && y >= -HALF && y < HALF && z >= -HALF && z < HALF;
 export const cell = (x: number, y: number, z: number) => x + HALF + (z + HALF) * SIZE + (y + HALF) * SIZE * SIZE;
-export const isOpaque = (id: number) => id !== B.AIR && id !== B.WATER && id !== B.GLASS;
-export const glows = (id: number) => id === B.GLOW || id === B.LAVA;
+export const isOpaque = (id: number) => id !== B.AIR && id !== B.WATER && id !== B.GLASS && id !== B.ICE;
+/** Blocks that light what is around them after dark. */
+export const casts = (id: number) => id === B.GLOW || id === B.LAVA || id === B.AMBER || id === B.VIOLET;
+/** Blocks that shine themselves. */
+export const glows = (id: number) => casts(id) || id === B.MAGMA;
 
 /** Atlas tile for a block's top, sides and bottom. */
 const TILES: readonly (readonly [number, number, number])[] = [
   [0, 0, 0], [0, 1, 2], [2, 2, 2], [3, 3, 3], [4, 4, 4], [5, 5, 5], [6, 6, 6], [8, 7, 8], [9, 9, 9], [10, 10, 10], [11, 11, 11],
   [12, 12, 12], [13, 13, 13], [14, 14, 14], [15, 15, 15], [17, 16, 18], [19, 19, 19], [20, 20, 20], [21, 21, 21],
+  [22, 22, 22], [23, 23, 23], [24, 24, 24], [25, 25, 25], [26, 26, 26], [27, 27, 27], [28, 28, 28], [29, 29, 29], [30, 30, 30], [31, 31, 31], [32, 33, 2], [34, 34, 34], [35, 35, 35],
 ];
 export const tileOf = (id: number, face: 0 | 1 | 2) => (TILES[id] ?? [0, 0, 0])[face];
 
 export const TILE = 16;
 export const ATLAS_COLS = 8;
-export const ATLAS_ROWS = 4;
+export const ATLAS_ROWS = 8;
 
 export function hash(x: number, y: number, seed = 0): number {
   let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed + 1, 362437)) | 0;
@@ -53,6 +58,11 @@ const planks = (c: RGBA, seed: number) => (x: number, y: number): RGBA => {
   if (y % 4 === 3) return tone(c, -38);
   if (x === (row * 7 + 3) % 16) return tone(c, -26);
   return tone(c, Math.round((hash(x >> 2, row, seed) - 0.5) * 18 + (hash(x, y, seed + 1) - 0.5) * 8));
+};
+const crystal = (c: RGBA, light: RGBA, dark: RGBA) => (x: number, y: number): RGBA => {
+  if (x === 0 || y === 0 || x === 15 || y === 15) return dark;
+  if ((x + y) % 6 === 0) return light;
+  return (x - y + 16) % 7 === 0 ? dark : grain(c, 16, x, y, 69);
 };
 const DIRT: RGBA = [134, 96, 67];
 const dirt = (x: number, y: number): RGBA => (hash(x, y, 3) > 0.9 ? tone(DIRT, -30) : grain(DIRT, 26, x, y, 4));
@@ -108,6 +118,28 @@ const PAINTERS: readonly ((x: number, y: number) => RGBA)[] = [
   },
   planks([88, 58, 36], 28),
   (x, y) => (noise(x / 3, y / 3, 29) > 0.58 ? grain([252, 206, 70], 18, x, y, 30) : grain([226, 104, 18], 30, x, y, 30)),
+  // 22 onward: the other worlds.
+  (x, y) => tone([96, 40, 42], Math.round((hash(x >> 1, y >> 1, 70) - 0.5) * 30 + (hash(x, y, 71) - 0.5) * 14)),
+  (x, y) => (hash(x, y, 72) > 0.9 ? [104, 98, 104] : grain([60, 56, 62], 18, x, y, 73)),
+  (x, y) => {
+    const n = Math.abs(noise(x / 2.6, y / 2.6, 74) - 0.5);
+    if (n < 0.05) return [255, 170, 50];
+    return n < 0.1 ? [206, 78, 22] : grain([58, 28, 26], 16, x, y, 75);
+  },
+  crystal([255, 176, 64], [255, 230, 160], [206, 116, 30]),
+  (x, y) => (hash(x, y, 76) > 0.965 ? [184, 70, 30] : tone([48, 40, 42], Math.round((hash(x, 0, 77) - 0.5) * 22 + (hash(x, y >> 2, 78) - 0.5) * 8))),
+  (x, y) => (hash(x, y, 79) > 0.8 ? [98, 18, 34] : grain([178, 42, 56], 44, x, y, 80)),
+  (x, y) => tone([204, 198, 216], Math.round((hash(x >> 1, y >> 1, 81) - 0.5) * 22 + (hash(x, y, 82) - 0.5) * 10)),
+  (x, y) => {
+    const ox = x + ((y >> 2) % 2) * 4;
+    return tone([190, 182, 206], y % 4 === 0 || ox % 8 === 0 ? -46 : Math.round((hash(ox >> 3, y >> 2, 83) - 0.5) * 24));
+  },
+  crystal([168, 98, 255], [228, 196, 255], [108, 52, 198]),
+  (x, y) => (hash(x, y, 84) > 0.9 ? [74, 52, 112] : grain([28, 21, 44], 10, x, y, 85)),
+  (x, y) => grain([238, 244, 250], 12, x, y, 86),
+  (x, y) => (y < 4 + Math.floor(hash(x, 0, 87) * 3) ? grain([238, 244, 250], 12, x, y, 86) : dirt(x, y)),
+  (x, y) => ((x + y * 2) % 9 === 0 ? [214, 236, 252, 215] : [142 + Math.round(hash(x >> 1, y >> 1, 88) * 18), 196, 242, 168]),
+  (x, y) => (hash(x, y, 89) > 0.9 ? [228, 238, 246] : hash(x, y, 90) > 0.78 ? [18, 52, 42] : grain([42, 94, 72], 34, x, y, 91)),
 ];
 
 export interface Atlas { pixels: Uint8ClampedArray; width: number; height: number; colour: (id: number) => [number, number, number] }
@@ -132,42 +164,116 @@ export function paintAtlas(): Atlas {
 /** Where the pig starts and returns to. */
 export const SPAWN: readonly [number, number] = [-1, 1];
 
-export function generateIsland(): Uint8Array {
+export type WorldKind = "meadow" | "frost" | "ember" | "void";
+export const WORLD_KINDS: readonly WorldKind[] = ["meadow", "frost", "ember", "void"];
+
+export function generateIsland(kind: WorldKind = "meadow"): Uint8Array {
   const world = new Uint8Array(SIZE * SIZE * SIZE);
   const get = (x: number, y: number, z: number) => (inside(x, y, z) ? world[cell(x, y, z)] ?? 0 : 0);
   const set = (x: number, y: number, z: number, id: number) => { if (inside(x, y, z)) world[cell(x, y, z)] = id; };
   const top = (x: number, z: number) => { for (let y = HALF - 1; y >= -HALF; y--) if (get(x, y, z)) return y; return null; };
 
-  for (let x = -14; x <= 14; x++) for (let z = -14; z <= 14; z++) {
-    const cx = x + 0.5, cz = z + 0.5;
-    const t = Math.hypot(cx, cz) / (10.4 + (noise(x * 0.3 + 40, z * 0.3 + 40, 41) - 0.5) * 4.5);
-    if (t >= 1) continue;
-    const hill = 3.6 * Math.exp(-((cx - 5.5) ** 2 + (cz + 5) ** 2) / 13);
-    const height = Math.floor(0.4 + (1 - t * t) * 1.1 + hill + noise(x * 0.4, z * 0.4, 42) * 0.9);
-    const depth = Math.floor(1 + Math.pow(1 - t, 0.75) * 9 + noise(x * 0.55, z * 0.55, 43) * 3.2 + (hash(x, z, 44) > 0.88 ? 2 : 0));
-    for (let y = -depth; y <= height; y++) {
-      let id: number = B.STONE;
-      if (y === height) id = B.GRASS;
-      else if (y >= height - 2) id = B.DIRT;
-      else {
-        const r = hash(x * 31 + y, z * 17 - y, 45);
-        id = r > 0.992 ? B.DIAMOND : r > 0.98 ? B.GOLD : r > 0.955 ? B.IRON : r > 0.91 ? B.COAL : r < 0.012 && y < -3 ? B.LAVA : B.STONE;
-      }
-      set(x, y, z, id);
+  /** The floating lump of land itself; `pick` chooses each block from its depth below the surface. */
+  const mass = (radius: number, rise: number, deep: number, pick: (x: number, y: number, z: number, height: number) => number) => {
+    for (let x = -14; x <= 14; x++) for (let z = -14; z <= 14; z++) {
+      const cx = x + 0.5, cz = z + 0.5;
+      const t = Math.hypot(cx, cz) / (radius + (noise(x * 0.3 + 40, z * 0.3 + 40, 41) - 0.5) * 4.5);
+      if (t >= 1) continue;
+      const hill = 3.6 * rise * Math.exp(-((cx - 5.5) ** 2 + (cz + 5) ** 2) / 13);
+      const height = Math.floor(0.4 + (1 - t * t) * 1.1 + hill + noise(x * 0.4, z * 0.4, 42) * 0.9);
+      const depth = Math.floor(1 + Math.pow(1 - t, 0.75) * deep + noise(x * 0.55, z * 0.55, 43) * 3.2 + (hash(x, z, 44) > 0.88 ? 2 : 0));
+      for (let y = -depth; y <= height; y++) set(x, y, z, pick(x, y, z, height));
     }
+  };
+  /** A pool with a shore, spilling over the near edge. */
+  const pool = (liquid: number, bed: number, shore: number) => {
+    for (let x = -9; x <= 0; x++) for (let z = -1; z <= 8; z++) {
+      const d = Math.hypot(x + 0.5 + 4.5, z + 0.5 - 3.5);
+      if (get(x, -2, z) === 0) continue;
+      if (d < 2.7) { for (let y = 1; y < 8; y++) set(x, y, z, B.AIR); set(x, 0, z, liquid); set(x, -1, z, bed); }
+      else if (d < 3.8) { const y = top(x, z); if (y !== null && y <= 1) set(x, y, z, shore); }
+    }
+    for (let x = -7; x >= -16; x--) {
+      if (get(x, -1, 3) !== 0) { for (let y = 1; y < 8; y++) set(x, y, 3, B.AIR); set(x, 0, 3, liquid); set(x, -1, 3, bed); }
+      else { for (let y = 0; y >= -9; y--) set(x, y, 3, liquid); break; }
+    }
+  };
+  const tree = (x: number, z: number, h: number, log: number = B.LOG, leaves: number = B.LEAVES) => {
+    const y0 = top(x, z);
+    if (y0 === null) return;
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = h - 2; dy <= h + 1; dy++) {
+      const reach = dy >= h ? 1 : 2;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
+      if (Math.abs(dx) === reach && Math.abs(dz) === reach && (dy === h + 1 || hash(x + dx, z + dz, 50 + dy) > 0.45)) continue;
+      if (!get(x + dx, y0 + 1 + dy, z + dz)) set(x + dx, y0 + 1 + dy, z + dz, leaves);
+    }
+    for (let dy = 0; dy < h; dy++) set(x, y0 + 1 + dy, z, log);
+  };
+  /** A column standing on the ground: `h` blocks of `body` with `cap` on top. */
+  const spire = (x: number, z: number, h: number, body: number, cap: number, gap = 0) => {
+    const y0 = top(x, z);
+    if (y0 === null) return;
+    for (let dy = 1; dy <= h; dy++) set(x, y0 + dy, z, body);
+    set(x, y0 + h + 1 + gap, z, cap);
+  };
+
+  if (kind === "ember") {
+    mass(10.2, 1.5, 10, (x, y, z, height) => {
+      if (y === height) return hash(x, z, 71) > 0.72 ? B.ASH : B.EMBER;
+      if (y >= height - 2) return B.EMBER;
+      const r = hash(x * 31 + y, z * 17 - y, 72);
+      return r > 0.985 ? B.AMBER : r > 0.965 ? B.GOLD : r > 0.89 ? B.MAGMA : r < 0.03 && y < -2 ? B.LAVA : B.EMBER;
+    });
+    pool(B.LAVA, B.OBSIDIAN, B.OBSIDIAN);
+    tree(-6, -4, 5, B.CHAR, B.CRIMSON); tree(8, 2, 4, B.CHAR, B.CRIMSON); tree(-1, -7, 3, B.CHAR, B.CRIMSON);
+    spire(3, 2, 6, B.OBSIDIAN, B.AMBER); spire(4, 2, 3, B.OBSIDIAN, B.AMBER); spire(3, 3, 4, B.OBSIDIAN, B.MAGMA); spire(2, 1, 2, B.OBSIDIAN, B.AMBER);
+    spire(-2, 7, 2, B.OBSIDIAN, B.AMBER); spire(9, -3, 3, B.OBSIDIAN, B.MAGMA);
+    return world;
   }
 
-  // Pond with a sandy shore, spilling over the near edge as a waterfall.
-  for (let x = -9; x <= 0; x++) for (let z = -1; z <= 8; z++) {
-    const d = Math.hypot(x + 0.5 + 4.5, z + 0.5 - 3.5);
-    if (get(x, -2, z) === 0) continue;
-    if (d < 2.7) { for (let y = 1; y < 8; y++) set(x, y, z, B.AIR); set(x, 0, z, B.WATER); set(x, -1, z, B.SAND); }
-    else if (d < 3.8) { const y = top(x, z); if (y !== null && y <= 1 && get(x, y, z) === B.GRASS) set(x, y, z, B.SAND); }
+  if (kind === "void") {
+    mass(9.6, 0.3, 5, (x, y, z, height) => {
+      if (y >= height - 1) return B.PALE;
+      const r = hash(x * 31 + y, z * 17 - y, 73);
+      return r > 0.97 ? B.VIOLET : r > 0.9 ? B.OBSIDIAN : B.PALE;
+    });
+    // Small islets drifting beside the main one.
+    for (const [cx, cy, cz, r] of [[-14, 4, -8, 2.6], [13, 6, 6, 2.2], [11, -3, -13, 1.9], [-11, -5, 11, 1.7]] as const) {
+      for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) for (let y = -4; y <= 0; y++) {
+        if (Math.hypot(x, z) + -y * 0.75 > r + (hash(cx + x, cz + z, 74) - 0.5)) continue;
+        set(cx + x, cy + y, cz + z, y < -1 && hash(x + y, z - y, 75) > 0.8 ? B.VIOLET : B.PALE);
+      }
+    }
+    set(13, 7, 6, B.VIOLET); set(-14, 5, -8, B.OBSIDIAN); set(-14, 6, -8, B.VIOLET);
+    // A ruined ring of brick pillars, some still joined by a lintel.
+    const heights = [5, 5, 3, 5, 5, 2, 4, 1];
+    const ring = heights.map((h, i) => {
+      const a = (i / heights.length) * Math.PI * 2 + 0.4;
+      const x = Math.round(1 + Math.cos(a) * 6), z = Math.round(1 + Math.sin(a) * 6);
+      spire(x, z, h - 1, B.PALE_BRICK, B.PALE_BRICK);
+      return [x, z, (top(x, z) ?? 0)] as const;
+    });
+    for (const [from, to] of [[0, 1], [3, 4]] as const) {
+      const a = ring[from], b = ring[to];
+      if (!a || !b) continue;
+      const y = Math.max(a[2], b[2]) + 1;
+      for (let i = 0; i <= 8; i++) set(Math.round(a[0] + ((b[0] - a[0]) * i) / 8), y, Math.round(a[1] + ((b[1] - a[1]) * i) / 8), B.PALE_BRICK);
+    }
+    // A crystal hovering over its pedestal in the middle, and a few shards around.
+    spire(1, 1, 1, B.OBSIDIAN, B.VIOLET, 2);
+    const mid = top(1, 1);
+    if (mid !== null) set(1, mid + 1, 1, B.VIOLET);
+    spire(-5, -4, 3, B.VIOLET, B.VIOLET); spire(-4, -4, 1, B.VIOLET, B.VIOLET); spire(6, -5, 2, B.OBSIDIAN, B.VIOLET); spire(-6, 5, 1, B.OBSIDIAN, B.VIOLET);
+    return world;
   }
-  for (let x = -7; x >= -16; x--) {
-    if (get(x, -1, 3) !== 0) { for (let y = 1; y < 8; y++) set(x, y, 3, B.AIR); set(x, 0, 3, B.WATER); set(x, -1, 3, B.SAND); }
-    else { for (let y = 0; y >= -9; y--) set(x, y, 3, B.WATER); break; }
-  }
+
+  mass(10.4, 1, 9, (x, y, z, height) => {
+    if (y === height) return B.GRASS;
+    if (y >= height - 2) return B.DIRT;
+    const r = hash(x * 31 + y, z * 17 - y, 45);
+    return r > 0.992 ? B.DIAMOND : r > 0.98 ? B.GOLD : r > 0.955 ? B.IRON : r > 0.91 ? B.COAL : r < 0.012 && y < -3 ? B.LAVA : B.STONE;
+  });
+  pool(B.WATER, B.SAND, B.SAND);
 
   // Cabin: level the plot, then walls, windows, a lamp and a stepped roof.
   const base = 1;
@@ -188,21 +294,16 @@ export function generateIsland(): Uint8Array {
   for (let step = 0; step <= 3; step++) for (let x = step; x <= 6 - step; x++) for (let z = -1 + step; z <= 5 - step; z++) set(x, base + 4 + step, z, B.ROOF);
   set(3, base + 4, 2, B.GLOW);
 
-  const tree = (x: number, z: number, h: number) => {
-    const y0 = top(x, z);
-    if (y0 === null) return;
-    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (let dy = h - 2; dy <= h + 1; dy++) {
-      const reach = dy >= h ? 1 : 2;
-      if (Math.abs(dx) > reach || Math.abs(dz) > reach) continue;
-      if (Math.abs(dx) === reach && Math.abs(dz) === reach && (dy === h + 1 || hash(x + dx, z + dz, 50 + dy) > 0.45)) continue;
-      if (!get(x + dx, y0 + 1 + dy, z + dz)) set(x + dx, y0 + 1 + dy, z + dz, B.LEAVES);
-    }
-    for (let dy = 0; dy < h; dy++) set(x, y0 + 1 + dy, z, B.LOG);
-  };
   tree(-6, -4, 5); tree(8, 2, 4); tree(7, -6, 4); tree(-1, -7, 4);
 
   // Lamp post by the path.
   const lamp = top(-1, 5);
   if (lamp !== null) { set(-1, lamp + 1, 5, B.COBBLE); set(-1, lamp + 2, 5, B.COBBLE); set(-1, lamp + 3, 5, B.GLOW); }
+
+  if (kind === "frost") {
+    // The same island under snow: frozen pond and waterfall, snowy pines, and a white cap on the roof.
+    const swap: Record<number, number> = { [B.GRASS]: B.SNOW, [B.WATER]: B.ICE, [B.LEAVES]: B.PINE, [B.SAND]: B.SNOW };
+    for (let i = 0; i < world.length; i++) { const to = swap[world[i] ?? 0]; if (to) world[i] = to; }
+  }
   return world;
 }

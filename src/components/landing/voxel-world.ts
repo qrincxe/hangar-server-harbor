@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { B, HALF, SPAWN, ATLAS_COLS, ATLAS_ROWS, cell, generateIsland, glows, hash, inside, isOpaque, tileOf } from "./voxel-data";
+import { B, HALF, SPAWN, ATLAS_COLS, ATLAS_ROWS, casts, cell, generateIsland, glows, hash, inside, isOpaque, tileOf } from "./voxel-data";
+import type { WorldKind } from "./voxel-data";
 import { atlas } from "./voxel-icons";
 
 /** One face of a cube: outward direction, its four corners and their texture corners. */
@@ -17,6 +18,51 @@ const GRAVITY = 22;
 const FUSE = 1.7;
 const BLAST = 3.1;
 const SPIN = 0.07;
+const WEATHER = 240;
+
+type Pair = readonly [number, number];
+/** How one world is lit and what drifts through its air. Pairs are [day, night]; a fixed `night` removes the switch. */
+interface Theme {
+  night: number | null;
+  sky: Pair; ground: number; sun: Pair; sunPower: Pair; skyPower: Pair;
+  cloud: Pair; cloudOpacity: Pair; stars: Pair; starTint: number;
+  glow: Pair; glowTint: readonly [number, number, number];
+  discs: "both" | "moon" | "none"; moonTint: number;
+  land: Pair;
+  weather: { colour: number; count: number; rise: number; drift: number; size: number; additive: boolean; night: boolean } | null;
+}
+const THEMES: Record<WorldKind, Theme> = {
+  meadow: {
+    night: null, sky: [0xdcebff, 0x6f84c4], ground: 0x8c7a5c, sun: [0xfff1d8, 0x9fb4ff], sunPower: [2.7, 0.55], skyPower: [1.7, 0.45],
+    cloud: [0xffffff, 0x39435e], cloudOpacity: [0.78, 0.42], stars: [0, 1], starTint: 0xffffff, glow: [0.1, 1.6], glowTint: [1, 0.8, 0.55],
+    discs: "both", moonTint: 0xffffff, land: [0x68a83a, 0x7e7e7e],
+    weather: { colour: 0xd8ff7a, count: 46, rise: 0, drift: 0.7, size: 0.2, additive: true, night: true },
+  },
+  frost: {
+    night: null, sky: [0xeaf3ff, 0x7f92cc], ground: 0xaab4c4, sun: [0xfff6ea, 0xa8bcff], sunPower: [2.3, 0.6], skyPower: [1.9, 0.5],
+    cloud: [0xffffff, 0x3c4866], cloudOpacity: [0.85, 0.45], stars: [0, 1], starTint: 0xdcecff, glow: [0.1, 1.6], glowTint: [1, 0.8, 0.55],
+    discs: "both", moonTint: 0xffffff, land: [0xeef4fa, 0x7e7e7e],
+    weather: { colour: 0xffffff, count: 240, rise: -2.4, drift: 0.6, size: 0.17, additive: false, night: false },
+  },
+  ember: {
+    night: 1, sky: [0xff8a5a, 0xff8a5a], ground: 0x40100c, sun: [0xffa468, 0xffa468], sunPower: [1.25, 1.25], skyPower: [0.8, 0.8],
+    cloud: [0x2a1416, 0x2a1416], cloudOpacity: [0.55, 0.55], stars: [0, 0], starTint: 0xffffff, glow: [1.5, 1.5], glowTint: [1, 0.6, 0.3],
+    discs: "none", moonTint: 0xffffff, land: [0x60282a, 0x2a1416],
+    weather: { colour: 0xffa040, count: 150, rise: 1.7, drift: 0.8, size: 0.16, additive: true, night: false },
+  },
+  void: {
+    night: 1, sky: [0xb9a4ff, 0xb9a4ff], ground: 0x241a40, sun: [0xddceff, 0xddceff], sunPower: [1.6, 1.6], skyPower: [0.95, 0.95],
+    cloud: [0x5a3f9a, 0x5a3f9a], cloudOpacity: [0.16, 0.16], stars: [1, 1], starTint: 0xe2d4ff, glow: [1.6, 1.6], glowTint: [0.8, 0.55, 1],
+    discs: "moon", moonTint: 0xc9a8ff, land: [0xccc6d8, 0x1c152c],
+    weather: { colour: 0xc9a6ff, count: 90, rise: 0.25, drift: 0.35, size: 0.18, additive: true, night: false },
+  },
+};
+
+type CritterKind = "pig" | "cat" | "dog";
+interface Critter {
+  kind: CritterKind; body: THREE.Group; tail: THREE.Object3D | null; home: readonly [number, number]; pace: number; hop: number;
+  x: number; z: number; y: number; fromX: number; fromZ: number; toX: number; toZ: number; move: number; wait: number; vy: number; turn: number; facing: number; gone: boolean;
+}
 
 export interface WorldStats { mined: number; placed: number }
 export interface WorldOptions { still: boolean; onStats: (stats: WorldStats) => void; onReady: () => void }
@@ -46,7 +92,7 @@ export class VoxelWorld {
   private outline: THREE.LineSegments;
   private sun: THREE.DirectionalLight;
   private skyLight: THREE.HemisphereLight;
-  private clouds: THREE.Mesh[] = [];
+  private clouds: THREE.Object3D[] = [];
   /** Clouds turn with the camera, so they stay a backdrop and never drift in front of the island. */
   private sky = new THREE.Group();
   private cloudMaterial: THREE.MeshBasicMaterial;
@@ -59,8 +105,21 @@ export class VoxelWorld {
   private pLife = new Float32Array(PARTICLES);
   private pSize = new Float32Array(PARTICLES);
   private pNext = 0;
-  private pig = new THREE.Group();
-  private pigState = { x: SPAWN[0] + 0.5, z: SPAWN[1] + 0.5, y: 0, fromX: 0, fromZ: 0, toX: 0, toZ: 0, move: 1, wait: 1, vy: 0, turn: 0, facing: 0, gone: false };
+  private critters: Critter[] = [];
+  private kind: WorldKind = "meadow";
+  private theme: Theme = THEMES.meadow;
+  private userNight = 0;
+  private grow = 1;
+  private glowTint = { value: new THREE.Vector3(1, 0.8, 0.55) };
+  private bigStars: THREE.Points;
+  private starOpacity = 0;
+  private sunHalo: THREE.Mesh;
+  private moonHalo: THREE.Mesh;
+  private isletTop = new THREE.MeshLambertMaterial();
+  private isletRock = new THREE.MeshLambertMaterial();
+  private weather: THREE.Points;
+  private wPos = new Float32Array(WEATHER * 3);
+  private hover: { x: number; z: number } | null = null;
   private fuses: Fuse[] = [];
   private flash: THREE.Mesh;
   private flashLife = 0;
@@ -111,8 +170,9 @@ export class VoxelWorld {
       // Torchlight: each corner carries how much nearby glowstone or lava lights it, shown after dark.
       m.onBeforeCompile = (shader) => {
         shader.uniforms["uGlow"] = this.glowUniform;
+        shader.uniforms["uGlowTint"] = this.glowTint;
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float glow;\nvarying float vGlow;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlow = glow;");
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uGlow;\nvarying float vGlow;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.8, 0.55) * vGlow * uGlow;");
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uGlow;\nuniform vec3 uGlowTint;\nvarying float vGlow;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uGlowTint * vGlow * uGlow;");
       };
       return m;
     };
@@ -141,16 +201,33 @@ export class VoxelWorld {
     this.scene.add(this.skyLight, this.sun, this.sun.target);
 
     this.cloudMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72 });
-    const cloudSpots: [number, number, number, number, number][] = [[-30, 13, -34, 7, 4], [8, 16, -40, 9, 5], [36, 10, -30, 6, 4], [-8, 19, -48, 8, 5], [-40, -16, -36, 7, 4], [26, -18, -40, 8, 5], [48, 15, -38, 6, 3], [-50, 8, -44, 8, 4]];
     this.scene.add(this.sky);
-    for (const [x, y, z, w, d] of cloudSpots) {
-      const cloud = new THREE.Mesh(new THREE.BoxGeometry(w, 1, d), this.cloudMaterial);
-      cloud.position.set(x, y, z);
-      const puff = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 1, d * 0.6), this.cloudMaterial);
-      puff.position.set(w * 0.12, 1, -d * 0.1);
-      cloud.add(puff);
+    for (let i = 0; i < 12; i++) {
+      const w = 7 + hash(i, 1, 62) * 8, d = 4 + hash(i, 2, 62) * 3;
+      const cloud = new THREE.Group();
+      cloud.position.set(-56 + hash(i, 3, 62) * 112, hash(i, 4, 62) > 0.3 ? 8 + hash(i, 5, 62) * 14 : -13 - hash(i, 5, 62) * 8, -32 - hash(i, 6, 62) * 28);
+      const slab = (sw: number, sh: number, sd: number, x: number, y: number, z: number) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), this.cloudMaterial);
+        m.position.set(x, y, z);
+        cloud.add(m);
+      };
+      slab(w, 1.2, d, 0, 0, 0);
+      slab(w * 0.58, 1.2, d * 0.7, w * (hash(i, 7, 62) - 0.5) * 0.3, 1.2, 0);
+      slab(w * 0.3, 1, d * 0.5, w * (hash(i, 8, 62) - 0.5) * 0.5, 2.3, 0);
       this.clouds.push(cloud);
       this.sky.add(cloud);
+    }
+    // Far-off islets, so the island is not alone in the sky.
+    for (const [x, y, z, k] of [[34, 17, -78, 1], [-6, -15, -70, 0.8], [58, 2, -92, 0.7]] as const) {
+      const islet = new THREE.Group();
+      islet.position.set(x, y, z);
+      const piece = (w: number, h: number, py: number, material: THREE.Material) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w * k, h * k, w * k), material);
+        m.position.y = py * k;
+        islet.add(m);
+      };
+      piece(7, 1, 0, this.isletTop); piece(5, 1.8, -1.4, this.isletRock); piece(2.6, 2, -3.3, this.isletRock);
+      this.sky.add(islet);
     }
 
     const starSpots = new Float32Array(900);
@@ -160,8 +237,37 @@ export class VoxelWorld {
     }
     const starGeometry = new THREE.BufferGeometry();
     starGeometry.setAttribute("position", new THREE.BufferAttribute(starSpots, 3));
-    this.stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xffffff, size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false }));
-    this.scene.add(this.stars);
+    this.stars = new THREE.Points(starGeometry, new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false }));
+    // A few brighter stars that twinkle.
+    const bigSpots = new Float32Array(180);
+    for (let i = 0; i < 60; i++) {
+      const v = new THREE.Vector3().setFromSphericalCoords(168, Math.acos(1 - 2 * hash(i, 17, 63)), hash(i, 19, 64) * Math.PI * 2);
+      bigSpots.set([v.x, v.y, v.z], i * 3);
+    }
+    const bigGeometry = new THREE.BufferGeometry();
+    bigGeometry.setAttribute("position", new THREE.BufferAttribute(bigSpots, 3));
+    this.bigStars = new THREE.Points(bigGeometry, new THREE.PointsMaterial({ color: 0xffffff, size: 3.6, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false }));
+    this.scene.add(this.stars, this.bigStars);
+
+    const glowCanvas = document.createElement("canvas");
+    glowCanvas.width = glowCanvas.height = 128;
+    const gg = glowCanvas.getContext("2d");
+    if (gg) {
+      const fade = gg.createRadialGradient(64, 64, 4, 64, 64, 64);
+      fade.addColorStop(0, "rgba(255,255,255,0.75)"); fade.addColorStop(0.35, "rgba(255,255,255,0.22)"); fade.addColorStop(1, "rgba(255,255,255,0)");
+      gg.fillStyle = fade;
+      gg.fillRect(0, 0, 128, 128);
+    }
+    const glowTexture = new THREE.CanvasTexture(glowCanvas);
+    const halo = (size: number, colour: number) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: glowTexture, color: colour, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+      m.position.set(63, 40.6, -98);
+      m.lookAt(0, 0, 0);
+      this.scene.add(m);
+      return m;
+    };
+    this.sunHalo = halo(70, 0xffdf9a);
+    this.moonHalo = halo(44, 0xa9c0ff);
 
     const disc = (texture: THREE.Texture) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(15, 15), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }));
@@ -184,8 +290,14 @@ export class VoxelWorld {
     this.flash.visible = false;
     this.island.add(this.flash);
 
-    this.buildPig();
-    this.placePig();
+    this.weather = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ size: 0.2, transparent: true, opacity: 0, depthWrite: false }));
+    for (let i = 0; i < WEATHER; i++) this.wPos.set([(hash(i, 1, 65) - 0.5) * 38, -15 + hash(i, 2, 65) * 32, (hash(i, 3, 65) - 0.5) * 38], i * 3);
+    this.weather.geometry.setAttribute("position", new THREE.BufferAttribute(this.wPos, 3));
+    this.weather.frustumCulled = false;
+    this.scene.add(this.weather);
+
+    this.buildCritters();
+    this.applyTheme();
     this.applyNight();
     this.rebuild();
 
@@ -206,19 +318,31 @@ export class VoxelWorld {
   }
 
   setTool(tool: number) { this.tool = tool; if (tool) this.lastBlock = tool; }
-  setNight(night: boolean) { this.nightTarget = night ? 1 : 0; if (this.options.still) { this.night = this.nightTarget; this.applyNight(); } }
+  setNight(night: boolean) { this.userNight = night ? 1 : 0; this.aimNight(); }
+  /** Swap the island for another world; the new one pops up out of nothing. */
+  setWorld(kind: WorldKind) {
+    if (kind === this.kind) return;
+    this.kind = kind;
+    this.theme = THEMES[kind];
+    this.reset();
+    this.applyTheme();
+    this.aimNight();
+    if (!this.options.still) { this.grow = 0; this.island.scale.setScalar(0.01); }
+  }
+  private aimNight() {
+    this.nightTarget = this.theme.night ?? this.userNight;
+    if (this.options.still || this.theme.night !== null) this.night = this.nightTarget;
+    this.applyNight();
+  }
   /** shift: how far right of centre the island sits; fit: share of the width it may fill; lift: how far above centre. */
   setFraming(shift: number, fit: number, lift: number) { this.shift = shift; this.fit = fit; this.lift = lift; this.resize(); }
   reset() {
-    this.world = generateIsland();
+    this.world = generateIsland(this.kind);
     for (const f of this.fuses) this.island.remove(f.mesh);
     this.fuses = [];
     this.stats = { mined: 0, placed: 0 };
     this.options.onStats({ ...this.stats });
-    this.pigState.gone = false;
-    this.pigState.x = SPAWN[0] + 0.5; this.pigState.z = SPAWN[1] + 0.5; this.pigState.move = 1;
-    this.pig.visible = true;
-    this.placePig();
+    for (const c of this.critters) this.settle(c);
     this.dirty = true;
   }
   dispose() {
@@ -264,7 +388,11 @@ export class VoxelWorld {
   private rebuild() {
     this.dirty = false;
     const lights: number[] = [];
-    for (let y = -HALF; y < HALF; y++) for (let z = -HALF; z < HALF; z++) for (let x = -HALF; x < HALF; x++) if (glows(this.get(x, y, z)) && lights.length < 240) lights.push(x + 0.5, y + 0.5, z + 0.5);
+    for (let y = -HALF; y < HALF; y++) for (let z = -HALF; z < HALF; z++) for (let x = -HALF; x < HALF; x++) {
+      if (!casts(this.get(x, y, z)) || lights.length >= 240) continue;
+      // Only lights with an open side reach anything.
+      if (FACES.some(({ dir }) => !isOpaque(this.get(x + dir[0], y + dir[1], z + dir[2])))) lights.push(x + 0.5, y + 0.5, z + 0.5);
+    }
     const buffers = [0, 1].map(() => ({ position: [] as number[], normal: [] as number[], uv: [] as number[], color: [] as number[], glow: [] as number[], index: [] as number[] }));
     const ao: number[] = [0, 0, 0, 0];
     for (let y = -HALF; y < HALF; y++) for (let z = -HALF; z < HALF; z++) for (let x = -HALF; x < HALF; x++) {
@@ -323,86 +451,201 @@ export class VoxelWorld {
   }
 
   private applyNight() {
-    const n = this.night;
-    this.skyLight.intensity = 1.7 - 1.25 * n;
-    this.skyLight.color.set(0xdcebff).lerp(this.colour.set(0x6f84c4), n);
-    this.sun.intensity = 2.7 - 2.15 * n;
-    this.sun.color.set(0xfff1d8).lerp(this.colour.set(0x9fb4ff), n);
-    this.glowUniform.value = 0.1 + 1.5 * n;
-    this.cloudMaterial.color.set(0xffffff).lerp(this.colour.set(0x39435e), n);
-    this.cloudMaterial.opacity = 0.72 - 0.3 * n;
-    (this.stars.material as THREE.PointsMaterial).opacity = n;
-    (this.sunDisc.material as THREE.MeshBasicMaterial).opacity = 1 - n;
-    (this.moonDisc.material as THREE.MeshBasicMaterial).opacity = n;
+    const n = this.night, t = this.theme;
+    const mix = (pair: Pair) => pair[0] + (pair[1] - pair[0]) * n;
+    const blend = (target: THREE.Color, pair: Pair) => target.set(pair[0]).lerp(this.colour.set(pair[1]), n);
+    this.skyLight.intensity = mix(t.skyPower);
+    blend(this.skyLight.color, t.sky);
+    this.skyLight.groundColor.set(t.ground);
+    this.sun.intensity = mix(t.sunPower);
+    blend(this.sun.color, t.sun);
+    this.glowUniform.value = mix(t.glow);
+    blend(this.cloudMaterial.color, t.cloud);
+    this.cloudMaterial.opacity = mix(t.cloudOpacity);
+    this.starOpacity = mix(t.stars);
+    (this.stars.material as THREE.PointsMaterial).opacity = this.starOpacity;
+    (this.bigStars.material as THREE.PointsMaterial).opacity = this.starOpacity;
+    const sun = t.discs === "both" ? 1 - n : 0, moon = t.discs === "none" ? 0 : n;
+    (this.sunDisc.material as THREE.MeshBasicMaterial).opacity = sun;
+    (this.sunHalo.material as THREE.MeshBasicMaterial).opacity = sun * 0.9;
+    (this.moonDisc.material as THREE.MeshBasicMaterial).opacity = moon;
+    (this.moonHalo.material as THREE.MeshBasicMaterial).opacity = moon * 0.55;
+    if (t.weather) (this.weather.material as THREE.PointsMaterial).opacity = t.weather.night ? n * 0.95 : 0.9;
+  }
+  /** Everything about a world that does not change with the time of day. */
+  private applyTheme() {
+    const t = this.theme;
+    this.glowTint.value.set(...t.glowTint);
+    (this.stars.material as THREE.PointsMaterial).color.set(t.starTint);
+    (this.bigStars.material as THREE.PointsMaterial).color.set(t.starTint);
+    (this.moonDisc.material as THREE.MeshBasicMaterial).color.set(t.moonTint);
+    (this.moonHalo.material as THREE.MeshBasicMaterial).color.set(t.discs === "moon" ? t.moonTint : 0xa9c0ff);
+    this.isletTop.color.set(t.land[0]);
+    this.isletRock.color.set(t.land[1]);
+    const material = this.weather.material as THREE.PointsMaterial;
+    this.weather.visible = t.weather !== null;
+    if (t.weather) {
+      material.color.set(t.weather.colour);
+      material.size = t.weather.size;
+      material.blending = t.weather.additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+      material.needsUpdate = true;
+      this.weather.geometry.setDrawRange(0, t.weather.count);
+    }
+  }
+  private stepWeather(dt: number) {
+    const w = this.theme.weather;
+    if (!w || (w.night && this.night < 0.05)) return;
+    for (let i = 0; i < w.count; i++) {
+      const o = i * 3;
+      this.wPos[o] = (this.wPos[o] ?? 0) + Math.sin(this.time * 0.8 + i) * w.drift * dt;
+      this.wPos[o + 2] = (this.wPos[o + 2] ?? 0) + Math.cos(this.time * 0.6 + i * 1.7) * w.drift * dt;
+      let y = (this.wPos[o + 1] ?? 0) + (w.rise + Math.sin(this.time * 1.3 + i * 2.1) * w.drift * 0.4) * dt;
+      if (y > 17) y -= 32; else if (y < -15) y += 32;
+      this.wPos[o + 1] = y;
+    }
+    const attribute = this.weather.geometry.getAttribute("position");
+    attribute.needsUpdate = true;
   }
 
-  private buildPig() {
-    const part = (w: number, h: number, d: number, colour: number, x: number, y: number, z: number) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: colour }));
-      m.position.set(x, y, z);
-      m.castShadow = true;
-      this.pig.add(m);
+  private part(group: THREE.Object3D, w: number, h: number, d: number, colour: number, x: number, y: number, z: number) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: colour }));
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    group.add(m);
+  }
+  /** The island's animals: the crowned pig, a slate-grey cat and a tan dog. All face +z. */
+  private buildCritters() {
+    const make = (kind: CritterKind, home: readonly [number, number], pace: number, hop: number, build: (g: THREE.Group) => THREE.Object3D | null) => {
+      const body = new THREE.Group();
+      const tail = build(body);
+      this.island.add(body);
+      this.critters.push({ kind, body, tail, home, pace, hop, x: 0, z: 0, y: 0, fromX: 0, fromZ: 0, toX: 0, toZ: 0, move: 1, wait: 0.5 + Math.random() * 2, vy: 0, turn: 0, facing: 0, gone: false });
     };
-    part(0.56, 0.44, 0.86, 0xeea0a6, 0, 0.5, 0);
-    part(0.5, 0.46, 0.46, 0xf2aab0, 0, 0.66, 0.58);
-    part(0.26, 0.18, 0.08, 0xd98890, 0, 0.58, 0.84);
-    part(0.07, 0.07, 0.02, 0x222222, -0.15, 0.74, 0.815);
-    part(0.07, 0.07, 0.02, 0x222222, 0.15, 0.74, 0.815);
-    for (const [x, z] of [[-0.18, -0.28], [0.18, -0.28], [-0.18, 0.28], [0.18, 0.28]] as const) part(0.18, 0.3, 0.18, 0xe2929a, x, 0.15, z);
-    part(0.4, 0.08, 0.4, 0xf3c744, 0, 0.93, 0.58);
-    for (const [x, z] of [[-0.16, 0.42], [0.16, 0.42], [-0.16, 0.74], [0.16, 0.74], [0, 0.42]] as const) part(0.08, 0.1, 0.08, 0xf3c744, x, 1.01, z);
-    part(0.08, 0.06, 0.02, 0xd8453a, 0, 0.93, 0.79);
-    this.island.add(this.pig);
+    const legs = (g: THREE.Group, w: number, h: number, colour: number, dx: number, dz: number) => {
+      for (const [x, z] of [[-dx, -dz], [dx, -dz], [-dx, dz], [dx, dz]] as const) this.part(g, w, h, w, colour, x, h / 2, z);
+    };
+    make("pig", SPAWN, 1.6, 4.2, (g) => {
+      this.part(g, 0.56, 0.44, 0.86, 0xeea0a6, 0, 0.5, 0);
+      this.part(g, 0.5, 0.46, 0.46, 0xf2aab0, 0, 0.66, 0.58);
+      this.part(g, 0.26, 0.18, 0.08, 0xd98890, 0, 0.58, 0.84);
+      this.part(g, 0.07, 0.07, 0.02, 0x222222, -0.15, 0.74, 0.815);
+      this.part(g, 0.07, 0.07, 0.02, 0x222222, 0.15, 0.74, 0.815);
+      legs(g, 0.18, 0.3, 0xe2929a, 0.18, 0.28);
+      this.part(g, 0.4, 0.08, 0.4, 0xf3c744, 0, 0.93, 0.58);
+      for (const [x, z] of [[-0.16, 0.42], [0.16, 0.42], [-0.16, 0.74], [0.16, 0.74], [0, 0.42]] as const) this.part(g, 0.08, 0.1, 0.08, 0xf3c744, x, 1.01, z);
+      this.part(g, 0.08, 0.06, 0.02, 0xd8453a, 0, 0.93, 0.79);
+      return null;
+    });
+    make("cat", [2, 7], 2.4, 3.6, (g) => {
+      const coat = 0x6c7a92, cream = 0xf1e6cf;
+      this.part(g, 0.3, 0.28, 0.7, coat, 0, 0.38, 0);
+      this.part(g, 0.24, 0.06, 0.5, cream, 0, 0.235, 0);
+      this.part(g, 0.34, 0.3, 0.3, coat, 0, 0.52, 0.46);
+      this.part(g, 0.09, 0.1, 0.07, coat, -0.115, 0.71, 0.46);
+      this.part(g, 0.09, 0.1, 0.07, coat, 0.115, 0.71, 0.46);
+      this.part(g, 0.16, 0.1, 0.05, cream, 0, 0.45, 0.63);
+      this.part(g, 0.05, 0.04, 0.02, 0xe58a96, 0, 0.5, 0.66);
+      this.part(g, 0.06, 0.06, 0.02, 0x7bdc5a, -0.09, 0.57, 0.615);
+      this.part(g, 0.06, 0.06, 0.02, 0x7bdc5a, 0.09, 0.57, 0.615);
+      legs(g, 0.09, 0.26, cream, 0.09, 0.25);
+      const tail = new THREE.Group();
+      tail.position.set(0, 0.46, -0.34);
+      this.part(tail, 0.07, 0.42, 0.07, coat, 0, 0.2, 0);
+      this.part(tail, 0.075, 0.1, 0.075, cream, 0, 0.44, 0);
+      g.add(tail);
+      return tail;
+    });
+    make("dog", [-3, -2], 2, 4, (g) => {
+      const coat = 0xb9834f, light = 0xe2bd8a, dark = 0x5d3d24;
+      this.part(g, 0.4, 0.38, 0.78, coat, 0, 0.5, 0);
+      this.part(g, 0.43, 0.41, 0.07, 0x3f8fd6, 0, 0.5, 0.31);
+      this.part(g, 0.4, 0.38, 0.36, coat, 0, 0.7, 0.52);
+      this.part(g, 0.2, 0.16, 0.18, light, 0, 0.62, 0.77);
+      this.part(g, 0.08, 0.06, 0.03, 0x1e1a18, 0, 0.68, 0.87);
+      this.part(g, 0.08, 0.22, 0.16, dark, -0.23, 0.74, 0.48);
+      this.part(g, 0.08, 0.22, 0.16, dark, 0.23, 0.74, 0.48);
+      this.part(g, 0.06, 0.06, 0.02, 0x1e1a18, -0.11, 0.78, 0.705);
+      this.part(g, 0.06, 0.06, 0.02, 0x1e1a18, 0.11, 0.78, 0.705);
+      legs(g, 0.12, 0.32, coat, 0.13, 0.28);
+      const tail = new THREE.Group();
+      tail.position.set(0, 0.62, -0.38);
+      this.part(tail, 0.09, 0.09, 0.32, coat, 0, 0.06, -0.14);
+      this.part(tail, 0.095, 0.095, 0.1, light, 0, 0.1, -0.3);
+      g.add(tail);
+      return tail;
+    });
+    for (const c of this.critters) this.settle(c);
   }
   /** Height a walker stands at in this column, or null when there is no ground. */
   private ground(x: number, z: number, from = HALF - 2): number | null {
     for (let y = Math.min(from, HALF - 2); y >= -HALF; y--) if (isOpaque(this.get(x, y, z)) && !this.get(x, y + 1, z)) return y + 1;
     return null;
   }
-  private placePig() {
-    const p = this.pigState;
-    p.y = this.ground(Math.floor(p.x), Math.floor(p.z)) ?? 2;
-    p.vy = 0;
-    this.pig.position.set(p.x, p.y, p.z);
+  /** Like ground, but never on lava. */
+  private footing(x: number, z: number, from?: number): number | null {
+    const y = this.ground(x, z, from);
+    return y !== null && this.get(x, y - 1, z) !== B.LAVA ? y : null;
   }
-  private stepPig(dt: number) {
-    const p = this.pigState;
-    if (p.gone) return;
-    const cx = Math.floor(p.x), cz = Math.floor(p.z);
-    if (p.move < 1) {
-      p.move = Math.min(1, p.move + dt * 1.6);
-      p.x = p.fromX + (p.toX - p.fromX) * p.move;
-      p.z = p.fromZ + (p.toZ - p.fromZ) * p.move;
-    } else if (!this.options.still && (p.wait -= dt) < 0) {
-      p.wait = 0.8 + Math.random() * 2.6;
-      const here = this.ground(cx, cz, Math.ceil(p.y) + 1);
+  /** Put an animal back at its home, or the nearest low ground to it. */
+  private settle(c: Critter) {
+    let spot: readonly [number, number] | null = null;
+    for (let r = 0; r <= 8 && !spot; r++) for (let dx = -r; dx <= r && !spot; dx++) for (let dz = -r; dz <= r && !spot; dz++) {
+      if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+      const y = this.footing(c.home[0] + dx, c.home[1] + dz);
+      if (y !== null && y <= 4) spot = [c.home[0] + dx, c.home[1] + dz];
+    }
+    c.gone = spot === null;
+    c.body.visible = !c.gone;
+    if (!spot) return;
+    c.x = spot[0] + 0.5; c.z = spot[1] + 0.5; c.move = 1; c.vy = 0; c.turn = 0;
+    c.y = this.footing(spot[0], spot[1]) ?? 2;
+    c.body.position.set(c.x, c.y, c.z);
+  }
+  private stepCritter(c: Critter, dt: number) {
+    if (c.gone) return;
+    const cx = Math.floor(c.x), cz = Math.floor(c.z);
+    if (c.move < 1) {
+      c.move = Math.min(1, c.move + dt * c.pace);
+      c.x = c.fromX + (c.toX - c.fromX) * c.move;
+      c.z = c.fromZ + (c.toZ - c.fromZ) * c.move;
+    } else if (!this.options.still && (c.wait -= dt) < 0) {
+      // The dog trots after whatever block the pointer is on.
+      const chase = c.kind === "dog" ? this.hover : null;
+      c.wait = chase ? 0.15 + Math.random() * 0.3 : 0.8 + Math.random() * 2.6;
+      const here = this.footing(cx, cz, Math.ceil(c.y) + 1);
+      const taken = (x: number, z: number) => this.critters.some((o) => o !== c && !o.gone && Math.floor(o.move < 1 ? o.toX : o.x) === x && Math.floor(o.move < 1 ? o.toZ : o.z) === z);
       const steps = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).filter(([dx, dz]) => {
-        const there = this.ground(cx + dx, cz + dz, Math.ceil(p.y) + 2);
-        return here !== null && there !== null && Math.abs(there - here) <= 1 && !this.get(cx + dx, there + 1, cz + dz);
+        const there = this.footing(cx + dx, cz + dz, Math.ceil(c.y) + 2);
+        return here !== null && there !== null && Math.abs(there - here) <= 1 && !this.get(cx + dx, there + 1, cz + dz) && !taken(cx + dx, cz + dz);
       });
-      const step = steps[Math.floor(Math.random() * steps.length)];
+      let step = steps[Math.floor(Math.random() * steps.length)];
+      if (chase && Math.hypot(chase.x - c.x, chase.z - c.z) < 1.6) step = undefined;
+      else if (chase && Math.random() < 0.85) step = [...steps].sort((a, b) => Math.hypot(chase.x - c.x - a[0], chase.z - c.z - a[1]) - Math.hypot(chase.x - c.x - b[0], chase.z - c.z - b[1]))[0];
       if (step) {
-        p.fromX = p.x; p.fromZ = p.z; p.toX = cx + step[0] + 0.5; p.toZ = cz + step[1] + 0.5; p.move = 0;
-        p.facing = Math.atan2(step[0], step[1]);
-        p.vy = 4.2;
+        c.fromX = c.x; c.fromZ = c.z; c.toX = cx + step[0] + 0.5; c.toZ = cz + step[1] + 0.5; c.move = 0;
+        c.facing = Math.atan2(step[0], step[1]);
+        c.vy = c.hop;
       }
     }
-    const floor = this.ground(Math.floor(p.x), Math.floor(p.z), Math.ceil(p.y) + 1);
-    p.vy -= GRAVITY * dt;
-    p.y += p.vy * dt;
-    if (floor !== null && p.y <= floor) { p.y = floor; p.vy = 0; }
-    if (p.y < -HALF - 6) {
-      // Fell off the world: come back at the spawn point if it still exists.
-      p.x = SPAWN[0] + 0.5; p.z = SPAWN[1] + 0.5; p.move = 1;
-      const home = this.ground(SPAWN[0], SPAWN[1]);
-      if (home === null) { p.gone = true; this.pig.visible = false; return; }
-      p.y = home + 6; p.vy = 0;
+    const floor = this.ground(Math.floor(c.x), Math.floor(c.z), Math.ceil(c.y) + 1);
+    c.vy -= GRAVITY * dt;
+    c.y += c.vy * dt;
+    if (floor !== null && c.y <= floor) { c.y = floor; c.vy = 0; }
+    if (c.y < -HALF - 6) {
+      // Fell off the world: come back home if any ground is left there.
+      this.settle(c);
+      if (c.gone) return;
+      c.y += 6;
     }
-    if (p.turn > 0) p.turn = Math.max(0, p.turn - dt * 9);
-    this.pig.position.set(p.x, p.y, p.z);
-    let delta = p.facing + p.turn - this.pig.rotation.y;
+    if (c.turn > 0) c.turn = Math.max(0, c.turn - dt * 9);
+    c.body.position.set(c.x, c.y, c.z);
+    let delta = c.facing + c.turn - c.body.rotation.y;
     delta = Math.atan2(Math.sin(delta), Math.cos(delta));
-    this.pig.rotation.y += p.turn > 0 ? delta : delta * Math.min(1, dt * 10);
+    c.body.rotation.y += c.turn > 0 ? delta : delta * Math.min(1, dt * 10);
+    if (c.tail && !this.options.still) {
+      if (c.kind === "dog") c.tail.rotation.set(0.5, Math.sin(this.time * 13) * 0.55, 0);
+      else c.tail.rotation.set(-0.55 + Math.sin(this.time * 1.9) * 0.22, 0, Math.sin(this.time * 1.3) * 0.12);
+    }
   }
 
   private burst(x: number, y: number, z: number, rgb: readonly [number, number, number], count: number, speed: number, spread = 0.5) {
@@ -490,10 +733,15 @@ export class VoxelWorld {
   }
   private act(place: boolean) {
     const hit = this.pick();
-    const pig = this.pig.visible ? this.raycaster.intersectObject(this.pig, true)[0] : undefined;
-    if (pig && (!hit || pig.distance < hit.t)) {
-      this.pigState.vy = 7; this.pigState.turn = Math.PI * 2;
-      this.burst(this.pigState.x, this.pigState.y + 1.3, this.pigState.z, [0.95, 0.2, 0.25], 7, 3, 0.35);
+    const touched = this.raycaster.intersectObjects(this.critters.filter((c) => c.body.visible).map((c) => c.body), true)[0];
+    if (touched && (!hit || touched.distance < hit.t)) {
+      const pet = this.critters.find((c) => { for (let o: THREE.Object3D | null = touched.object; o; o = o.parent) if (o === c.body) return true; return false; });
+      if (pet) {
+        // Pet them: the pig and cat jump, the dog chases its tail.
+        pet.vy = pet.kind === "dog" ? 4 : 7;
+        pet.turn = Math.PI * (pet.kind === "dog" ? 4 : 2);
+        this.burst(pet.x, pet.y + 1.2, pet.z, [0.95, 0.2, 0.25], 7, 3, 0.35);
+      }
       return;
     }
     if (!hit) return;
@@ -553,6 +801,12 @@ export class VoxelWorld {
     this.time += dt;
     const still = this.options.still;
 
+    if (this.grow < 1) {
+      this.grow = Math.min(1, this.grow + dt * 1.7);
+      const k = this.grow - 1;
+      this.island.scale.setScalar(Math.max(0.01, 1 + 2.7 * k * k * k + 1.7 * k * k));
+    }
+    if (this.starOpacity > 0) (this.bigStars.material as THREE.PointsMaterial).opacity = this.starOpacity * (0.6 + 0.4 * Math.sin(this.time * 2.3));
     if (this.night !== this.nightTarget) {
       this.night += Math.sign(this.nightTarget - this.night) * Math.min(Math.abs(this.nightTarget - this.night), dt * 1.4);
       this.applyNight();
@@ -565,7 +819,8 @@ export class VoxelWorld {
     }
     if (!still) {
       this.island.position.y = Math.sin(this.time * 0.7) * 0.35;
-      for (const cloud of this.clouds) { cloud.position.x += dt * 0.5; if (cloud.position.x > 56) cloud.position.x = -56; }
+      for (const cloud of this.clouds) { cloud.position.x += dt * 0.5; if (cloud.position.x > 62) cloud.position.x = -62; }
+      this.stepWeather(dt);
     }
 
     for (let i = this.fuses.length - 1; i >= 0; i--) {
@@ -582,7 +837,7 @@ export class VoxelWorld {
       (this.flash.material as THREE.MeshBasicMaterial).opacity = Math.max(0, this.flashLife) * 0.85;
       if (this.flashLife <= 0) this.flash.visible = false;
     }
-    this.stepPig(dt);
+    for (const c of this.critters) this.stepCritter(c, dt);
     this.stepParticles(dt);
     if (this.dirty) this.rebuild();
 
@@ -596,6 +851,7 @@ export class VoxelWorld {
     const hit = this.hovering && !this.drag?.moved ? this.pick() : null;
     this.outline.visible = hit !== null;
     if (hit) this.outline.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+    this.hover = hit ? { x: hit.x + 0.5, z: hit.z + 0.5 } : null;
 
     this.render();
     if (!this.ready) { this.ready = true; this.options.onReady(); }

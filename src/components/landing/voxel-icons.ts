@@ -1,4 +1,5 @@
 import { ATLAS_COLS, B, TILE, paintAtlas, tileOf } from "./voxel-data";
+import type { WorldKind } from "./voxel-data";
 
 let sheet: ReturnType<typeof paintAtlas> | null = null;
 let canvas: HTMLCanvasElement | null = null;
@@ -58,5 +59,16 @@ export function blockIcon(id: number): string {
   return url;
 }
 
-export const HOTBAR = [B.GRASS, B.PLANKS, B.COBBLE, B.GLASS, B.GLOW, B.TNT] as const;
-export const BLOCK_NAME: Record<number, string> = { [B.GRASS]: "Grass", [B.PLANKS]: "Planks", [B.COBBLE]: "Cobblestone", [B.GLASS]: "Glass", [B.GLOW]: "Glowstone", [B.TNT]: "TNT" };
+export const BLOCK_NAME: Record<number, string> = {
+  [B.GRASS]: "Grass", [B.PLANKS]: "Planks", [B.COBBLE]: "Cobblestone", [B.GLASS]: "Glass", [B.GLOW]: "Glowstone", [B.TNT]: "TNT",
+  [B.SNOW]: "Snow", [B.ICE]: "Ice", [B.EMBER]: "Ember rock", [B.MAGMA]: "Magma", [B.AMBER]: "Amber crystal", [B.OBSIDIAN]: "Obsidian",
+  [B.PALE]: "Pale stone", [B.PALE_BRICK]: "Pale bricks", [B.VIOLET]: "Violet crystal",
+};
+
+/** The worlds the island can become: name, signature block, what the hotbar offers and whether day and night exist there. */
+export const WORLDS: Record<WorldKind, { name: string; about: string; block: number; ground: number; hotbar: readonly number[]; daylight: boolean }> = {
+  meadow: { name: "Meadow", about: "Grass, a pond and a cabin", block: B.GRASS, ground: B.GRASS, hotbar: [B.GRASS, B.PLANKS, B.COBBLE, B.GLASS, B.GLOW, B.TNT], daylight: true },
+  frost: { name: "Frostpeak", about: "Snow, pines and a frozen fall", block: B.SNOW, ground: B.SNOW, hotbar: [B.SNOW, B.ICE, B.PLANKS, B.COBBLE, B.GLOW, B.TNT], daylight: true },
+  ember: { name: "Emberdeep", about: "Lava, magma and amber spires", block: B.MAGMA, ground: B.EMBER, hotbar: [B.EMBER, B.MAGMA, B.AMBER, B.OBSIDIAN, B.GLASS, B.TNT], daylight: false },
+  void: { name: "Starvoid", about: "Pale ruins adrift among the stars", block: B.VIOLET, ground: B.PALE, hotbar: [B.PALE, B.PALE_BRICK, B.VIOLET, B.OBSIDIAN, B.GLASS, B.TNT], daylight: false },
+};

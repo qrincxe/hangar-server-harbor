@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Tip } from "@/components/tip";
 import { tileImage } from "./voxel-icons";
 
 /** A card that leans toward the mouse, with a soft highlight that follows it. */
@@ -56,14 +57,50 @@ export function BlockStrip({ block, className }: { block: number; className?: st
 }
 
 /** A real six-sided block that turns slowly. */
-export function Cube({ block, className, spin = true }: { block: number; className?: string; spin?: boolean }) {
+export function Cube({ block, className, spin = true, size }: { block: number; className?: string; spin?: boolean; size?: number }) {
   const tiles = useTiles(block);
   const face = (i: 0 | 1 | 2): CSSProperties | undefined => (tiles ? { backgroundImage: `url(${tiles[i]})` } : undefined);
   return (
-    <div aria-hidden="true" className={cn("landing-cube", className)} data-spin={spin}>
+    <div aria-hidden="true" className={cn("landing-cube", className)} data-spin={spin} style={size ? ({ "--s": `${size}px` } as CSSProperties) : undefined}>
       <div className="landing-cube-body">
         <i className="f" style={face(1)} /><i className="b" style={face(1)} /><i className="l" style={face(1)} /><i className="r" style={face(1)} /><i className="t" style={face(0)} /><i className="d" style={face(2)} />
       </div>
+    </div>
+  );
+}
+
+/** A block you can break: each click pops it and the next one from the list takes its place. */
+export function MineCube({ blocks, label, className, size }: { blocks: readonly number[]; label: string; className?: string; size?: number }) {
+  const [hits, setHits] = useState(0);
+  return (
+    <Tip label={label}>
+      <button type="button" aria-label={label} className={cn("landing-mine", className)} onClick={() => setHits((n) => n + 1)}>
+        <Cube key={hits} block={blocks[hits % blocks.length] ?? 0} className={hits > 0 ? "landing-pop" : undefined} {...(size ? { size } : {})} />
+      </button>
+    </Tip>
+  );
+}
+
+/** Scrolling is digging: an experience bar fills across the top and a height readout counts down to bedrock. */
+export function ScrollDepth() {
+  const bar = useRef<HTMLDivElement>(null);
+  const [y, setY] = useState(64);
+  useEffect(() => {
+    const update = () => {
+      const room = document.documentElement.scrollHeight - window.innerHeight;
+      const done = room > 0 ? Math.min(1, Math.max(0, window.scrollY / room)) : 0;
+      bar.current?.style.setProperty("--xp", done.toFixed(4));
+      setY(Math.round(64 - done * 123));
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => { window.removeEventListener("scroll", update); window.removeEventListener("resize", update); };
+  }, []);
+  return (
+    <div aria-hidden="true">
+      <div ref={bar} className="landing-xp"><i /></div>
+      <span className="landing-depth" data-deep={y < 0}>Y {y}</span>
     </div>
   );
 }
