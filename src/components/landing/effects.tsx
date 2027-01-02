@@ -75,7 +75,7 @@ export function MineCube({ blocks, label, className, size }: { blocks: readonly 
   return (
     <Tip label={label}>
       <button type="button" aria-label={label} className={cn("landing-mine", className)} onClick={() => setHits((n) => n + 1)}>
-        <Cube key={hits} block={blocks[hits % blocks.length] ?? 0} className={hits > 0 ? "landing-pop" : undefined} {...(size ? { size } : {})} />
+        <Cube key={hits} block={blocks[hits % blocks.length] ?? 0} {...(hits > 0 ? { className: "landing-pop" } : {})} {...(size ? { size } : {})} />
       </button>
     </Tip>
   );
