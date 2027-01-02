@@ -102,13 +102,14 @@ case "$cmd" in
 
     info "Installing required packages..."
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -qq
-    apt-get install -y -qq ca-certificates curl openssl git >/dev/null
+    apt_get update -qq
+    apt_get install -y -qq ca-certificates curl openssl git >/dev/null
     install_docker
 
     info "Restoring settings..."
     cp "$work/env" "$REPO_DIR/.env"
     chmod 600 "$REPO_DIR/.env"
+    env_warn_dollars
     # The old machine's address no longer applies; the installer fills in this machine's own.
     env_set PUBLIC_HOST ""
     if [ "$ip_mode" -eq 1 ]; then

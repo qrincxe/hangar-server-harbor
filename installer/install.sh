@@ -24,8 +24,8 @@ info "${PRETTY_NAME}, ${cores} CPU cores, ${mem_mb} MB memory, ${disk_gb} GB fre
 
 info "Installing required packages..."
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq
-apt-get install -y -qq ca-certificates curl openssl git >/dev/null
+apt_get update -qq
+apt_get install -y -qq ca-certificates curl openssl git >/dev/null
 install_docker
 
 mkdir -p "$DATA_DIR"
@@ -50,6 +50,7 @@ if [ -z "$(env_get HANGAR_API_TOKEN)" ] && [ -t 0 ]; then
   [ -z "${hangar:-}" ] || env_set HANGAR_API_TOKEN "$hangar"
 fi
 chmod 600 "$REPO_DIR/.env"
+env_warn_dollars
 
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
   info "Opening firewall ports (web 80/443, Minecraft 25565-25665)..."

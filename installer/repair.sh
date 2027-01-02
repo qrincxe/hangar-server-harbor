@@ -10,6 +10,7 @@ systemctl is-active --quiet docker && printf '    Docker daemon: running\n' || w
 for key in POSTGRES_PASSWORD SETUP_TOKEN; do
   [ -n "$(env_get "$key")" ] || warn "$key is empty in .env."
 done
+env_warn_dollars
 printf '    Data folder:   %s (%s used)\n' "$DATA_DIR" "$(du -sh "$DATA_DIR" 2>/dev/null | cut -f1)"
 printf '    Free disk:     %s\n' "$(df -h --output=avail / | tail -n1 | tr -d ' ')"
 for port in 80 443; do
